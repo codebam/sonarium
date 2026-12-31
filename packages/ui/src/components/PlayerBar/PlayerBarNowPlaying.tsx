@@ -29,7 +29,7 @@ export const PlayerBarNowPlaying: FC<PlayerBarNowPlayingProps> = ({
   const visibleCoverUrl = applyArtworkUrlFilter(coverUrl);
   return (
     <div className={cn('flex min-w-0 items-center gap-3', className)}>
-      <div className="border-border bg-muted size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width)">
+      <div className="border-border size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width) bg-[var(--artwork-placeholder-bg)]">
         {visibleCoverUrl ? (
           <img
             src={visibleCoverUrl}
@@ -41,7 +41,7 @@ export const PlayerBarNowPlaying: FC<PlayerBarNowPlayingProps> = ({
           />
         ) : (
           <div
-            className="text-muted-foreground flex size-full items-center justify-center"
+            className="flex size-full items-center justify-center text-[var(--artwork-placeholder-icon)]"
             data-testid="player-now-playing-placeholder"
           >
             <Music2 size={20} />

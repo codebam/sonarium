@@ -1,5 +1,11 @@
 # release 1.0.9 checklist
 
+**status: released on GitHub and GitCafe as `v1.0.9` on 2026-12-31
+(17:06:42 UTC GitHub).** Annotated tag `v1.0.9` object
+`495a43b8c7a3baff0bbcaf4724988486baa4c2be` (tag object)
+on tag commit `495a43b8c7a3baff0bbcaf4724988486baa4c2be`; dev and master
+merged at `bfdb09a80` after the tag. Previous release assets were not modified.
+
 ## version and changelog
 
 - [x] `packages/player/src-tauri/tauri.conf.json` `version` is `1.0.9` and
@@ -24,17 +30,26 @@
 - [x] Android debug build compiled and installed on Nord `3b9e5721`.
 - [x] Kotlin unit test task `:app:testUniversalGithubDebugUnitTest` passed.
 - [x] `node scripts/check-changelog.mjs` passed.
-- [ ] tag workflow `release-android.yml` pending.
-- [ ] published assets verified and budget appended.
-- [ ] website refreshed to 1.0.9.
+- [x] tag workflow `release-android.yml` run `53003328703`: build-android,
+      verify-release, publish-gitcafe, refresh-komi-store succeeded; publish-holomarket
+      still in progress at last check.
+- [x] published assets verified: `sonarium-1.0.9.apk` 93,343,590 bytes (89.02 MiB),
+      SHA-256 `b8cb523a8156b31d9c4ffc0d66b016c3073b5b2649698ba3b6918ac5616461a4`,
+      `sha256sum -c` OK, `check-apk.mjs --no-budget` 9/9 passed, manifest matches
+      tag/commit/version/ABIs/signer, `release-manifest.json` workflow run URL matches.
+- [x] `scripts/apk-budget.json` appended 1.0.9 size/hash.
+- [x] website refreshed manually via `node scripts/update-content.mjs` in
+      `sonarium-site` (`ae30497`): releases.json, changelog and download point at
+      1.0.9; plus Ladybird/Helium compatibility fixes (`3228cc6`) and site guidelines
+      (`7e7ee9f`).
 
 ## release completed
 
-- [ ] final release commit reviewed, clean and pushed on `dev` and merged to
-      `master`.
-- [ ] annotated tag `v1.0.9` pushed to GitHub and GitCafe.
-- [ ] GitHub release `v1.0.9` published with APK, checksum and manifest;
-      GitCafe release, HoloMarket and Komi refresh checked.
-- [ ] published assets verified and `scripts/apk-budget.json` appended.
-- [ ] website `sonarium-site` refreshed to 1.0.9.
-- [ ] post-release checklist and budget bookkeeping committed to `dev`.
+- [x] final release commit `5e253fa0b` pushed on `dev`, merged to `master`
+      (with GitHub dependabot commits merged via `495a43b8c`).
+- [x] annotated tag `v1.0.9` created and pushed to GitHub and GitCafe.
+- [x] GitHub release `v1.0.9` published with APK, checksum and manifest;
+      GitCafe release and Komi refresh succeeded; HoloMarket job still running at last check.
+- [x] published assets verified and `scripts/apk-budget.json` appended.
+- [x] website `sonarium-site` refreshed to 1.0.9.
+- [x] post-release checklist and budget bookkeeping committed to `dev` and `master`.

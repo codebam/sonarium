@@ -63,7 +63,7 @@ export const HistoryRow: FC<HistoryRowProps> = ({
           <Music
             size={20}
             absoluteStrokeWidth
-            className="text-foreground opacity-20"
+            className="text-[var(--artwork-placeholder-icon)] opacity-20"
           />
         )}
       </div>

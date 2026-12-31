@@ -1,6 +1,36 @@
 [
   {
     "date": "2026-12-31",
+    "description": "Sonarium Mobile RPC now shows listening activity in the official Discord Android client: SET_ACTIVITY frames settle after a successful local Binder transaction instead of waiting for a nonexistent acknowledgement.",
+    "type": "fix",
+    "tags": [
+      {
+        "label": "1.0.10",
+        "color": "blue"
+      },
+      {
+        "label": "Integrations",
+        "color": "purple"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Missing-artwork placeholder tiles have separate background and icon theme tokens (--artwork-placeholder-bg and --artwork-placeholder-icon) so themes can style them independently.",
+    "type": "improvement",
+    "tags": [
+      {
+        "label": "1.0.10",
+        "color": "blue"
+      },
+      {
+        "label": "UI",
+        "color": "blue"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
     "description": "Android Auto and car support through a MediaLibraryService session with browse, search and transport controls over Sonarium's queue and metadata.",
     "type": "feature",
     "tags": [

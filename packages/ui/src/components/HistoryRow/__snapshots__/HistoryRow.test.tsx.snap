@@ -15,7 +15,7 @@ exports[`HistoryRow > (Snapshot) renders a placeholder when artwork is missing 1
     >
       <svg
         aria-hidden="true"
-        class="lucide lucide-music text-foreground opacity-20"
+        class="lucide lucide-music text-[var(--artwork-placeholder-icon)] opacity-20"
         fill="none"
         height="20"
         stroke="currentColor"

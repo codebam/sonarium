@@ -98,7 +98,6 @@ internal class DiscordPresenceHost(context: Context) {
     private const val PROTOCOL_VERSION = "1"
     private const val HANDSHAKE_TIMEOUT_MS = 20_000L
     private const val SEND_TIMEOUT_MS = 5_000L
-    private const val ACK_TIMEOUT_MS = 15_000L
     // Discord allows 5 presence updates per 20 seconds.
     private const val SEND_INTERVAL_MS = 4_100L
     private const val MIN_RETRY_MS = 1_000L
@@ -139,7 +138,7 @@ internal class DiscordPresenceHost(context: Context) {
   private var desiredActivity: JSONObject? = null
   private var desiredVersion = 0L
   private val waiters = mutableListOf<Waiter>()
-  private var inFlight: InFlight? = null
+  private var sendInFlight = false
   private var flush: ScheduledFuture<*>? = null
   private var lastSentAtMs = 0L
 
@@ -352,9 +351,7 @@ internal class DiscordPresenceHost(context: Context) {
   private fun cancelSendState() {
     flush?.cancel(false)
     flush = null
-    val pending = inFlight
-    inFlight = null
-    pending?.timeout?.cancel(false)
+    sendInFlight = false
     lastSentAtMs = 0L
   }
 
@@ -465,7 +462,7 @@ internal class DiscordPresenceHost(context: Context) {
     val current = session ?: return
     val connection = current.connection ?: return
     val activity = desiredActivity ?: return
-    if (!desiredSet || !ready || inFlight != null) {
+    if (!desiredSet || !ready || sendInFlight) {
       return
     }
     val now = SystemClock.elapsedRealtime()
@@ -491,23 +488,7 @@ internal class DiscordPresenceHost(context: Context) {
     val version = desiredVersion
     val nonce = UUID.randomUUID().toString()
     val frame = buildFrame(activity, nonce)
-    val timeout =
-      executor.schedule(
-        {
-          val pending = inFlight
-          if (
-            pending != null &&
-              pending.session === current &&
-              pending.nonce == nonce
-          ) {
-            handleFailure(current, "Timed out waiting for the official Discord app")
-          }
-        },
-        ACK_TIMEOUT_MS,
-        TimeUnit.MILLISECONDS,
-      )
-    val pending = InFlight(current, nonce, version, timeout)
-    inFlight = pending
+    sendInFlight = true
     lastSentAtMs = now
     binderExecutor.execute {
       var failure: Exception? = null
@@ -518,38 +499,27 @@ internal class DiscordPresenceHost(context: Context) {
       }
       val sendError = failure
       executor.execute done@{
-        if (inFlight !== pending) {
-          timeout.cancel(false)
-          return@done
-        }
         if (session !== current) {
-          timeout.cancel(false)
+          sendInFlight = false
           return@done
         }
+        sendInFlight = false
         if (sendError != null) {
-          timeout.cancel(false)
           log("sending Discord RPC failed: ${sendError.javaClass.simpleName}")
           handleFailure(current, "Could not send Discord Rich Presence")
+          return@done
+        }
+        // The local Discord RPC service does not acknowledge SET_ACTIVITY
+        // frames; only READY/ERROR events arrive on the callback. Treat a
+        // successful Binder transaction as delivered, like the official
+        // adapter does.
+        failedConnects = 0
+        lastError = null
+        settleWaiters(version)
+        if (desiredSet && desiredVersion > version) {
+          requestSend()
         }
       }
-    }
-  }
-
-  private fun handleAck(owner: Session, nonce: String) {
-    if (session !== owner) {
-      return
-    }
-    val pending = inFlight ?: return
-    if (pending.session !== owner || pending.nonce != nonce) {
-      return
-    }
-    pending.timeout.cancel(false)
-    inFlight = null
-    failedConnects = 0
-    lastError = null
-    settleWaiters(pending.version)
-    if (desiredSet && desiredVersion > pending.version) {
-      requestSend()
     }
   }
 
@@ -629,11 +599,7 @@ internal class DiscordPresenceHost(context: Context) {
             }
           handleFailure(owner, reason)
         }
-        else -> {
-          if (json.optString("cmd") == CMD_SET_ACTIVITY) {
-            handleAck(owner, json.optString("nonce"))
-          }
-        }
+        else -> Unit
       }
     } catch (_: Exception) {
       handleFailure(owner, "Official Discord app sent an invalid RPC frame")
@@ -773,13 +739,6 @@ internal class DiscordPresenceHost(context: Context) {
   private inner class Waiter(
     val version: Long,
     val callback: (Throwable?) -> Unit,
-  )
-
-  private inner class InFlight(
-    val session: Session,
-    val nonce: String,
-    val version: Long,
-    val timeout: ScheduledFuture<*>,
   )
 
   private inner class Session(val serviceUid: Int) : ServiceConnection {

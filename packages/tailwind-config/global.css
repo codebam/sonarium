@@ -16,6 +16,11 @@
   --muted: oklch(100% 0 0);
   --muted-foreground: oklch(0% 0 0);
 
+  /* Missing-artwork tile: themes can override the tile and the note icon
+     independently instead of deriving both from muted/foreground. */
+  --artwork-placeholder-bg: var(--muted);
+  --artwork-placeholder-icon: var(--muted-foreground);
+
   --card: oklch(0.8 0.12 4.56);
   --card-foreground: oklch(0% 0 0);
 

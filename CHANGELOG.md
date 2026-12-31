@@ -2,6 +2,15 @@
 
 all notable changes to sonarium. format follows keep a changelog.
 
+## [1.0.10] - 2026-12-31
+
+Discord Rich Presence hotfix and separate missing-artwork placeholder colors.
+
+### fixes
+
+- Discord Rich Presence now shows in the official Discord Android client: the local Binder RPC service does not acknowledge SET_ACTIVITY frames, so the host now treats a successful frame transaction as delivered instead of waiting 15 seconds for an acknowledgement that never arrives. Status, reconnect, rate limiting and ERROR handling remain intact; Sonarium Mobile RPC 0.2.1 is available with matching status/retry fixes.
+- missing-artwork placeholder tiles now use separate `--artwork-placeholder-bg` and `--artwork-placeholder-icon` theme tokens, so themes can style the tile background and the music-note icon independently across now playing, mini player, player bar, offline list and history rows.
+
 ## [1.0.9] - 2026-12-31
 
 android audio and focus reliability, Discord RPC fixes, Monochrome fallback fixes, plugin isolation hardening and startup performance.

@@ -1,0 +1,4 @@
+discord rpc and placeholder hotfix.
+
+- discord rich presence now shows in the official discord android client (no ack wait on local binder frames)
+- separate theme tokens for missing-artwork tile background and music-note icon

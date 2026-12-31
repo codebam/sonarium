@@ -1051,7 +1051,7 @@ export const MobileAndroidShell: FC = () => {
 
             {/* No shadow on the mini cover: invisible at 44px, pure
                 decoration, one less composited layer. */}
-            <div className="bg-background/60 relative size-11 shrink-0 overflow-hidden rounded-[6px]">
+            <div className="relative size-11 shrink-0 overflow-hidden rounded-[6px] bg-[var(--artwork-placeholder-bg)]">
               {miniCoverUrl ? (
                 <img
                   src={miniCoverUrl}
@@ -1062,7 +1062,10 @@ export const MobileAndroidShell: FC = () => {
                 />
               ) : (
                 <div className="flex size-full items-center justify-center">
-                  <Music2 size={18} className="opacity-60" />
+                  <Music2
+                    size={18}
+                    className="text-[var(--artwork-placeholder-icon)] opacity-60"
+                  />
                 </div>
               )}
             </div>
@@ -1496,7 +1499,7 @@ export const MobileAndroidShell: FC = () => {
                         key={item.key}
                         className="border-border flex min-h-[56px] items-center gap-3 border-b-(length:--border-width) px-3 py-2 last:border-b-0"
                       >
-                        <div className="bg-muted flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md">
+                        <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[var(--artwork-placeholder-bg)]">
                           {itemArtworkUrl ? (
                             <img
                               src={itemArtworkUrl}
@@ -1506,7 +1509,10 @@ export const MobileAndroidShell: FC = () => {
                               className="size-full object-cover"
                             />
                           ) : (
-                            <Music2 size={18} className="opacity-60" />
+                            <Music2
+                              size={18}
+                              className="text-[var(--artwork-placeholder-icon)] opacity-60"
+                            />
                           )}
                         </div>
                         <button
@@ -1719,8 +1725,11 @@ export const MobileAndroidShell: FC = () => {
                           className="size-full object-cover"
                         />
                       ) : (
-                        <div className="bg-muted flex size-full items-center justify-center">
-                          <Music2 size={64} className="opacity-40" />
+                        <div className="flex size-full items-center justify-center bg-[var(--artwork-placeholder-bg)]">
+                          <Music2
+                            size={64}
+                            className="text-[var(--artwork-placeholder-icon)] opacity-40"
+                          />
                         </div>
                       )}
                     </div>
