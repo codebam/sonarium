@@ -84,9 +84,11 @@ areas that need help:
 
 Open an issue or comment on an existing one before starting a large change.
 
-## ai / vibecoded contributions
+## ai-assisted contributions
 
-no AI-agent contributions from new contributors. no vibecoded PRs. every change must be written and understood by the contributor personally. if you can't explain your code, don't send it.
+no autonomous AI-agent contributions from new contributors. no vibecoded PRs. every change must be understood, tested and owned by the contributor personally; if you can't explain your code, don't send it.
+
+AI-assisted contributions are welcome when you personally review, understand and test the result. disclose the assistance in every commit with an `Assisted-by: <tool or model>` trailer alongside your `Signed-off-by` trailer. do not send unreviewed generated code, and do not open a PR you cannot explain.
 
 ## issues
 
