@@ -27,8 +27,9 @@ const pendingCandidateRequests = new Map<
 >();
 const pendingStreamRequests = new Map<
   string,
-  Promise<StreamCandidate | undefined>
+  Promise<ResolvedStreamCandidate | undefined>
 >();
+const pendingProviderInteractions = new Map<string, number>();
 
 // SoundCloud serves 30 s previews for many uploads. Playing one for a normal
 // album track sounds like an unrelated clip (or an ad) before the real song.
@@ -68,7 +69,32 @@ export const clearStreamingHostCaches = (): void => {
   candidateCache.clear();
   pendingCandidateRequests.clear();
   pendingStreamRequests.clear();
+  pendingProviderInteractions.clear();
 };
+
+// Providers that own an interactive flow (Monochrome's Cloudflare check)
+// report when a lookup is waiting on it. Stream resolution uses this to avoid
+// racing the user-facing challenge with provider failover.
+export const beginProviderInteraction = (providerId: string): void => {
+  pendingProviderInteractions.set(
+    providerId,
+    (pendingProviderInteractions.get(providerId) ?? 0) + 1,
+  );
+};
+
+export const endProviderInteraction = (providerId: string): void => {
+  const next = (pendingProviderInteractions.get(providerId) ?? 0) - 1;
+  if (next > 0) {
+    pendingProviderInteractions.set(providerId, next);
+  } else {
+    pendingProviderInteractions.delete(providerId);
+  }
+};
+
+export const isProviderInteractionPending = (
+  providerId: string | undefined,
+): boolean =>
+  Boolean(providerId && (pendingProviderInteractions.get(providerId) ?? 0) > 0);
 
 const normalizeCachePart = (value: string | undefined): string =>
   (value ?? '')
@@ -161,6 +187,21 @@ export class NonRetryableStreamError extends Error {
   }
 }
 
+// A provider blocked behind a user-facing challenge (e.g. Cloudflare Turnstile).
+// This is not a reason to silently switch the track to another provider.
+export class ChallengeRequiredError extends NonRetryableStreamError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ChallengeRequiredError';
+  }
+}
+
+export type StreamFailureReason = 'challenge';
+
+export type ResolvedStreamCandidate = StreamCandidate & {
+  failureReason?: StreamFailureReason;
+};
+
 export class RetryableStreamError extends Error {
   constructor(
     message: string,
@@ -211,11 +252,17 @@ const withRetry = async <T>(
     : new Error('Stream resolution failed');
 };
 
-export type SonariumStreamingHost = StreamingHost & {
+export type SonariumStreamingHost = Omit<
+  StreamingHost,
+  'resolveStreamForCandidate'
+> & {
   resolveCandidatesForTrack(
     track: Track,
     providerId?: string,
   ): Promise<StreamResolutionResult>;
+  resolveStreamForCandidate(
+    candidate: StreamCandidate,
+  ): Promise<ResolvedStreamCandidate | undefined>;
 };
 
 export const createStreamingHost = (): SonariumStreamingHost => ({
@@ -339,11 +386,15 @@ export const createStreamingHost = (): SonariumStreamingHost => ({
         };
       } catch (error) {
         Logger.streaming.error(`getStreamUrl failed: ${errorMessage(error)}`);
-        return {
+        const failure: ResolvedStreamCandidate = {
           ...candidate,
           failed: true,
           stream: undefined,
         };
+        if (error instanceof ChallengeRequiredError) {
+          failure.failureReason = 'challenge';
+        }
+        return failure;
       }
     });
   },

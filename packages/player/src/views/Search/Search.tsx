@@ -22,6 +22,7 @@ import { ErrorState } from '../../components/ErrorState';
 import { useActiveProvider } from '../../hooks/useActiveProvider';
 import { haptic } from '../../services/androidMediaBridge';
 import { pickArtwork } from '../../services/artwork';
+import { getTopmostDialog } from '../../services/dialogFocus';
 import { metadataHost } from '../../services/metadataHost';
 import { STRICT_OFFLINE_SETTING_ID } from '../../services/privacyGuard';
 import {
@@ -32,6 +33,7 @@ import {
   withoutSlop,
 } from '../../services/slopFilter';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { isTextEntryElement } from '../../utils/focus';
 import { SearchEmptyState } from './SearchEmptyState';
 
 const SearchContent: FC<{
@@ -193,7 +195,11 @@ export const Search: FC = () => {
       return;
     }
     // The search field lives in the top bar, so focus it when an empty
-    // search view is opened from the dashboard.
+    // search view is opened from the dashboard. Do not pull focus out of an
+    // open dialog or another text field while the route updates.
+    if (getTopmostDialog() || isTextEntryElement(document.activeElement)) {
+      return;
+    }
     const input = document.querySelector<HTMLInputElement>(
       '[data-testid="search-box"]',
     );

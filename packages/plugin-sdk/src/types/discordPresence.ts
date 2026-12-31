@@ -27,6 +27,7 @@ export type DiscordPresenceSnapshot = {
 
 export type DiscordPresenceStatus = {
   available: boolean;
+  installed?: boolean;
   reason?: string;
   endpoint?: string;
   applicationId?: string;

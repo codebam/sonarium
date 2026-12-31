@@ -6,6 +6,7 @@ import type { StreamingProvider } from '@nuclearplayer/plugin-sdk';
 import { useSettingsStore } from '../stores/settingsStore';
 import { providersHost } from './providersHost';
 import {
+  ChallengeRequiredError,
   clearStreamingHostCaches,
   createStreamingHost,
   isStreamExpired,
@@ -660,6 +661,37 @@ describe('streamingHost', () => {
         ...candidate,
         failed: true,
         stream: undefined,
+      });
+    });
+
+    it('marks a challenge failure without changing generic failure shape', async () => {
+      const getStreamUrl = vi
+        .fn()
+        .mockRejectedValue(
+          new ChallengeRequiredError('Monochrome playback check was cancelled'),
+        );
+      providersHost.register({
+        id: 'sonarium-monochrome',
+        kind: 'streaming',
+        name: 'Monochrome',
+        searchForTrack: vi.fn(),
+        getStreamUrl,
+      });
+      const candidate: StreamCandidate = {
+        id: 'challenge-1',
+        title: 'Test Track',
+        source: { provider: 'sonarium-monochrome', id: 'challenge-1' },
+        failed: false,
+      };
+
+      const result = await streamingHost.resolveStreamForCandidate(candidate);
+
+      expect(getStreamUrl).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({
+        ...candidate,
+        failed: true,
+        stream: undefined,
+        failureReason: 'challenge',
       });
     });
 

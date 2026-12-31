@@ -32,6 +32,7 @@ import java.io.IOException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -51,7 +52,11 @@ object MonochromeService {
 
   private const val API_ROOT = "https://apiv2.monochrome.st"
   private const val CATALOG_ROOT = "$API_ROOT/catalog"
-  private const val CHALLENGE_TIMEOUT_MS = 20_000L
+  // Covers the challenge page's three load attempts (3 * 8s) plus margin.
+  // Once Turnstile becomes interactive the bridge extends the deadline so a
+  // user solving the check is never cut off by the load watchdog.
+  private const val CHALLENGE_TIMEOUT_MS = 30_000L
+  private const val CHALLENGE_INTERACTIVE_TIMEOUT_MS = 90_000L
   private const val SESSION_RENEW_MARGIN_SECONDS = 30L * 60L
   private const val MAX_STREAM_ATTEMPTS = 4
 
@@ -578,6 +583,7 @@ object MonochromeService {
     val dialogRef = AtomicReference<Dialog?>(null)
     val webViewRef = AtomicReference<WebView?>(null)
     val cleaned = AtomicBoolean(false)
+    val deadline = AtomicLong(SystemClock.elapsedRealtime() + CHALLENGE_TIMEOUT_MS)
     val mainHandler = Handler(Looper.getMainLooper())
 
     fun cleanup() {
@@ -625,18 +631,34 @@ object MonochromeService {
           object {
             @JavascriptInterface
             fun onToken(token: String) {
-              if (token.isNotBlank()) results.offer(ChallengeOutcome.Token(token))
+              if (!cleaned.get() && token.isNotBlank()) {
+                results.offer(ChallengeOutcome.Token(token))
+              }
             }
 
             @JavascriptInterface
             fun onError(message: String) {
-              results.offer(ChallengeOutcome.Failure(message.ifBlank { "challenge error" }))
+              if (!cleaned.get()) {
+                results.offer(ChallengeOutcome.Failure(message.ifBlank { "challenge error" }))
+              }
             }
 
             @JavascriptInterface
             fun onCancel() {
-              results.offer(ChallengeOutcome.Cancelled)
-              mainHandler.post { closeAndCleanup() }
+              if (!cleaned.get()) {
+                results.offer(ChallengeOutcome.Cancelled)
+                mainHandler.post { closeAndCleanup() }
+              }
+            }
+
+            @JavascriptInterface
+            fun onInteractive() {
+              // Turnstile is waiting for the user (or the retry panel is
+              // visible). Extend the deadline without shortening an existing
+              // extension.
+              if (cleaned.get()) return
+              val extended = SystemClock.elapsedRealtime() + CHALLENGE_INTERACTIVE_TIMEOUT_MS
+              deadline.updateAndGet { current -> if (extended > current) extended else current }
             }
           }
 
@@ -730,7 +752,6 @@ object MonochromeService {
       }
     }
 
-    val deadline = SystemClock.elapsedRealtime() + CHALLENGE_TIMEOUT_MS
     var outcome: ChallengeOutcome? = null
     var interrupted = false
     try {
@@ -739,7 +760,7 @@ object MonochromeService {
           outcome = ChallengeOutcome.Failure("Monochrome playback check was interrupted")
           break
         }
-        val remaining = deadline - SystemClock.elapsedRealtime()
+        val remaining = deadline.get() - SystemClock.elapsedRealtime()
         if (remaining <= 0L) break
         outcome = results.poll(minOf(remaining, 250L), TimeUnit.MILLISECONDS)
       }

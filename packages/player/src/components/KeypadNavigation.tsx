@@ -1,5 +1,6 @@
 import { FC, useEffect } from 'react';
 
+import { getTopmostDialog } from '../services/dialogFocus';
 import { playbackManager } from '../services/playback';
 import { playbackSettings } from '../services/playbackSettings';
 import {
@@ -30,7 +31,7 @@ const TEXT_ENTRY_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
 const VOLUME_STEP = 0.05;
 
 const isVisible = (element: HTMLElement): boolean => {
-  if (element.closest('[aria-hidden="true"]')) {
+  if (element.closest('[aria-hidden="true"], [inert]')) {
     return false;
   }
   const checkVisibility = (
@@ -57,9 +58,9 @@ const getFocusableCandidates = (): Array<{
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const candidates: Array<{ item: HTMLElement; box: Box }> = [];
-  // Keep arrows inside an open dialog/sheet instead of jumping behind it.
-  const scope =
-    document.querySelector<HTMLElement>('[role="dialog"]') ?? document;
+  // Keep arrows inside the topmost open dialog/sheet instead of jumping
+  // behind it or into a lower sheet.
+  const scope = getTopmostDialog() ?? document;
   scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR).forEach((element) => {
     if (!isVisible(element)) {
       return;

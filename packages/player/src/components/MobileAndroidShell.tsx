@@ -499,8 +499,10 @@ export const MobileAndroidShell: FC = () => {
   const localAudioInputRef = useRef<HTMLInputElement | null>(null);
   const offlineDrawerRef = useRef<HTMLDivElement | null>(null);
   const nowPlayingRef = useRef<HTMLDivElement | null>(null);
-  useModalFocus(offlineDrawerOpen, offlineDrawerRef);
-  useModalFocus(nowPlayingOpen, nowPlayingRef);
+  useModalFocus(offlineDrawerOpen, offlineDrawerRef, () =>
+    setOfflineDrawerOpen(false),
+  );
+  useModalFocus(nowPlayingOpen, nowPlayingRef, () => setNowPlayingOpen(false));
   const { scan: scanLocalLibrary, isScanning: isScanningLibrary } =
     useLocalLibraryScan();
   const backupInputRef = useRef<HTMLInputElement | null>(null);
@@ -2082,13 +2084,14 @@ export const MobileAndroidShell: FC = () => {
                   const key = getTrackDownloadKey(item.track);
                   const isDl = Boolean(downloadedItems[key]);
                   return (
-                    <div
+                    <button
                       key={item.id}
+                      type="button"
                       onClick={() => {
                         goToId(item.id);
                         playbackManager.play();
                       }}
-                      className={`flex min-h-[52px] cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 transition-colors ${
+                      className={`flex min-h-[52px] w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-start transition-colors ${
                         isCurrent
                           ? 'bg-white/15 font-semibold'
                           : 'active:bg-white/5'
@@ -2122,7 +2125,7 @@ export const MobileAndroidShell: FC = () => {
                           </span>
                         )}
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

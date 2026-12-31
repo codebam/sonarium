@@ -103,7 +103,9 @@ separate flac header probe in 1.0.5). matching weighs duration and version
 tags so a remix/live cut is not chosen over the real track, duplicate
 recordings are collapsed, and track pages returned instead of audio are
 rejected by url. a failed lossless candidate falls through the other
-installed streaming providers.
+installed streaming providers, except a cancelled or timed-out Cloudflare
+playback check or a failed Monochrome lookup, which stay on monochrome instead
+of switching to youtube.
 
 ## youtube resolution
 

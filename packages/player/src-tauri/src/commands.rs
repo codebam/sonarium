@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{command, AppHandle, Emitter, Manager, State};
@@ -56,48 +56,111 @@ fn confine_to_app_data(app: &AppHandle, path: &Path) -> Result<PathBuf, String> 
     Ok(resolved)
 }
 
+fn copy_dir_recursive_impl(from: &Path, to: &Path) -> Result<(), std::io::Error> {
+    let source_root = fs::canonicalize(from)?;
+    if !source_root.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Source path is not a directory",
+        ));
+    }
+    let destination = if to.exists() {
+        fs::canonicalize(to)?
+    } else {
+        let parent = to.parent().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid destination")
+        })?;
+        let resolved_parent = if parent.exists() {
+            fs::canonicalize(parent)?
+        } else {
+            parent.to_path_buf()
+        };
+        match to.file_name() {
+            Some(name) => resolved_parent.join(name),
+            None => resolved_parent,
+        }
+    };
+    if destination.starts_with(&source_root) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Destination is inside the source directory",
+        ));
+    }
+
+    fn inner(
+        from: &Path,
+        to: &Path,
+        source_root: &Path,
+        stack: &mut Vec<PathBuf>,
+    ) -> Result<(), std::io::Error> {
+        let canonical = fs::canonicalize(from)?;
+        if !canonical.starts_with(source_root) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "Source path escapes the confined directory",
+            ));
+        }
+        if stack.contains(&canonical) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Symlink cycle detected while copying directory",
+            ));
+        }
+        stack.push(canonical);
+        let result = (|| -> Result<(), std::io::Error> {
+            fs::create_dir_all(to)?;
+            for entry in fs::read_dir(from)? {
+                let entry = entry?;
+                let file_type = entry.file_type()?;
+                let from_path = entry.path();
+                let to_path: PathBuf = to.join(entry.file_name());
+                if file_type.is_dir() {
+                    inner(&from_path, &to_path, source_root, stack)?;
+                } else if file_type.is_file() {
+                    if let Some(parent) = to_path.parent() {
+                        fs::create_dir_all(parent)?;
+                    }
+                    fs::copy(&from_path, &to_path)?;
+                } else if file_type.is_symlink() {
+                    let target = fs::read_link(&from_path)?;
+                    let target_abs = if target.is_absolute() {
+                        target
+                    } else {
+                        from_path.parent().unwrap_or(from).join(target)
+                    };
+                    let target_canon = fs::canonicalize(&target_abs)?;
+                    if target_canon.starts_with(source_root) {
+                        if target_canon.is_dir() {
+                            inner(&target_canon, &to_path, source_root, stack)?;
+                        } else if target_canon.is_file() {
+                            if let Some(parent) = to_path.parent() {
+                                fs::create_dir_all(parent)?;
+                            }
+                            fs::copy(&target_canon, &to_path)?;
+                        }
+                    } else {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::PermissionDenied,
+                            "Symlink target escapes the confined directory",
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        })();
+        stack.pop();
+        result
+    }
+
+    inner(&source_root, to, &source_root, &mut Vec::new())
+}
+
 #[command]
 #[specta::specta]
 pub fn copy_dir_recursive(app: AppHandle, from: PathBuf, to: PathBuf) -> Result<(), String> {
     let from = confine_to_app_data(&app, &from)?;
     let to = confine_to_app_data(&app, &to)?;
-    fn inner(from: &Path, to: &Path) -> Result<(), std::io::Error> {
-        fs::create_dir_all(to)?;
-        for entry in fs::read_dir(from)? {
-            let entry = entry?;
-            let file_type = entry.file_type()?;
-            let from_path = entry.path();
-            let to_path: PathBuf = to.join(entry.file_name());
-            if file_type.is_dir() {
-                inner(&from_path, &to_path)?;
-            } else if file_type.is_file() {
-                if let Some(parent) = to_path.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                fs::copy(&from_path, &to_path)?;
-            } else if file_type.is_symlink() {
-                let target = fs::read_link(&from_path)?;
-                let target_abs = if target.is_absolute() {
-                    target
-                } else {
-                    from_path.parent().unwrap_or(from).join(target)
-                };
-                if target_abs.is_dir() {
-                    inner(&target_abs, &to_path)?;
-                } else if target_abs.is_file() {
-                    if let Some(parent) = to_path.parent() {
-                        fs::create_dir_all(parent)?;
-                    }
-                    fs::copy(&target_abs, &to_path)?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    let from_p = Path::new(&from);
-    let to_p = Path::new(&to);
-    inner(from_p, to_p).map_err(|e| {
+    copy_dir_recursive_impl(&from, &to).map_err(|e| {
         log::error!("copy_dir_recursive failed: {}", e);
         e.to_string()
     })
@@ -111,44 +174,163 @@ pub fn extract_zip(app: AppHandle, zip_path: PathBuf, dest_path: PathBuf) -> Res
     extract_zip_impl(&zip_path, &dest_path)
 }
 
-fn extract_zip_impl(zip_path: &Path, dest_path: &Path) -> Result<(), String> {
-    fn inner(zip_path: &Path, dest_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-        let file = File::open(zip_path)?;
-        let mut archive = ZipArchive::new(BufReader::new(file))?;
-        fs::create_dir_all(dest_path)?;
+const MAX_ZIP_ENTRIES: usize = 4096;
+const MAX_ZIP_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 
-        for i in 0..archive.len() {
-            let mut entry = archive.by_index(i)?;
-            // Use mangled_name to prevent zip slip attacks
-            let out_path = dest_path.join(entry.mangled_name());
-
-            if entry.is_dir() {
-                fs::create_dir_all(&out_path)?;
-            } else {
-                if let Some(parent) = out_path.parent() {
-                    fs::create_dir_all(parent)?;
+fn ensure_confined_extract_parent(parent: &Path, dest_root: &Path) -> Result<(), String> {
+    let relative = parent
+        .strip_prefix(dest_root)
+        .map_err(|_| "Zip entry path escapes the destination directory".to_string())?;
+    let mut current = dest_root.to_path_buf();
+    for component in relative.components() {
+        current.push(component.as_os_str());
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() {
+                    return Err("Zip entry would write through a symlink".to_string());
                 }
-                let mut out_file = File::create(&out_path)?;
-                std::io::copy(&mut entry, &mut out_file)?;
+                if !metadata.is_dir() {
+                    return Err("Zip entry parent is not a directory".to_string());
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir(&current).map_err(|e| e.to_string())?;
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(())
+}
 
-                #[cfg(unix)]
-                if let Some(mode) = entry.unix_mode() {
-                    use std::os::unix::fs::PermissionsExt;
-                    // Entries with no usable permission bits (mode 0) would
-                    // become unreadable; keep the default file mode instead.
-                    if mode & 0o777 != 0 {
-                        fs::set_permissions(&out_path, fs::Permissions::from_mode(mode & 0o777))
-                            .ok();
+fn extract_zip_with_limits(
+    zip_path: &Path,
+    dest_path: &Path,
+    max_entries: usize,
+    max_entry_bytes: u64,
+    max_total_bytes: u64,
+) -> Result<(), String> {
+    let file = File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut archive = ZipArchive::new(BufReader::new(file)).map_err(|e| e.to_string())?;
+    if archive.len() > max_entries {
+        return Err(format!(
+            "Zip archive has too many entries (limit {max_entries})"
+        ));
+    }
+    fs::create_dir_all(dest_path).map_err(|e| e.to_string())?;
+    let dest_root = fs::canonicalize(dest_path).map_err(|e| e.to_string())?;
+    let mut total_bytes = 0u64;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let raw_name = entry.name().to_string();
+        if raw_name.starts_with('/') || raw_name.starts_with('\\') {
+            return Err(format!("Zip entry uses an absolute path: {raw_name}"));
+        }
+        if raw_name.split(['/', '\\']).any(|part| part == "..") {
+            return Err(format!("Zip entry contains path traversal: {raw_name}"));
+        }
+        let relative = entry
+            .enclosed_name()
+            .filter(|path| !path.as_os_str().is_empty())
+            .ok_or_else(|| format!("Unsafe path in zip entry: {raw_name}"))?;
+        let out_path = dest_root.join(&relative);
+        if !out_path.starts_with(&dest_root) {
+            return Err(format!("Zip entry escapes the destination: {raw_name}"));
+        }
+        if let Some(parent) = out_path.parent() {
+            ensure_confined_extract_parent(parent, &dest_root)?;
+        }
+
+        if entry.is_dir() {
+            match fs::symlink_metadata(&out_path) {
+                Ok(metadata) => {
+                    if metadata.file_type().is_symlink() {
+                        return Err(format!(
+                            "Zip directory entry conflicts with a symlink: {raw_name}"
+                        ));
                     }
+                    if !metadata.is_dir() {
+                        return Err(format!(
+                            "Zip directory entry conflicts with a file: {raw_name}"
+                        ));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    fs::create_dir(&out_path).map_err(|e| e.to_string())?;
+                }
+                Err(error) => return Err(error.to_string()),
+            }
+        } else {
+            #[cfg(unix)]
+            if entry
+                .unix_mode()
+                .is_some_and(|mode| mode & 0o170000 == 0o120000)
+            {
+                return Err(format!("Zip entry is a symbolic link: {raw_name}"));
+            }
+            match fs::symlink_metadata(&out_path) {
+                Ok(metadata) => {
+                    if metadata.file_type().is_symlink() {
+                        return Err(format!("Zip entry would overwrite a symlink: {raw_name}"));
+                    }
+                    if metadata.is_dir() {
+                        return Err(format!(
+                            "Zip file entry conflicts with a directory: {raw_name}"
+                        ));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.to_string()),
+            }
+            let declared_size = entry.size();
+            if declared_size > max_entry_bytes
+                || total_bytes.saturating_add(declared_size) > max_total_bytes
+            {
+                return Err(format!("Zip entry is too large: {raw_name}"));
+            }
+            let remaining = max_total_bytes
+                .saturating_sub(total_bytes)
+                .min(max_entry_bytes);
+            let mut out_file = File::create(&out_path).map_err(|e| e.to_string())?;
+            let copied = {
+                let mut limited = (&mut entry).take(remaining.saturating_add(1));
+                std::io::copy(&mut limited, &mut out_file).map_err(|e| e.to_string())?
+            };
+            if copied > remaining {
+                drop(out_file);
+                let _ = fs::remove_file(&out_path);
+                return Err(format!(
+                    "Zip archive exceeds maximum extracted size (limit {max_total_bytes} bytes)"
+                ));
+            }
+            total_bytes = total_bytes.saturating_add(copied);
+
+            #[cfg(unix)]
+            if let Some(mode) = entry.unix_mode() {
+                use std::os::unix::fs::PermissionsExt;
+                // Entries with no usable permission bits (mode 0) would
+                // become unreadable; keep the default file mode instead.
+                if mode & 0o777 != 0 {
+                    fs::set_permissions(&out_path, fs::Permissions::from_mode(mode & 0o777)).ok();
                 }
             }
         }
-        Ok(())
     }
+    Ok(())
+}
 
-    inner(zip_path, dest_path).map_err(|e| {
+fn extract_zip_impl(zip_path: &Path, dest_path: &Path) -> Result<(), String> {
+    extract_zip_with_limits(
+        zip_path,
+        dest_path,
+        MAX_ZIP_ENTRIES,
+        MAX_ZIP_ENTRY_BYTES,
+        MAX_ZIP_TOTAL_BYTES,
+    )
+    .map_err(|e| {
         log::error!("extract_zip failed for {:?}: {}", zip_path, e);
-        e.to_string()
+        e
     })?;
 
     log::info!("Extracted {:?} to {:?}", zip_path, dest_path);
@@ -160,7 +342,6 @@ fn extract_zip_impl(zip_path: &Path, dest_path: &Path) -> Result<(), String> {
 pub fn sha256_file(app: AppHandle, path: PathBuf) -> Result<String, String> {
     let path = confine_to_app_data(&app, &path)?;
     fn inner(path: &Path) -> Result<String, Box<dyn std::error::Error>> {
-        use std::io::Read;
         let mut file = File::open(path)?;
         let mut hasher = Sha256::new();
         let mut buffer = [0u8; 64 * 1024];
@@ -260,6 +441,25 @@ fn parse_content_range(header_val: &str) -> Option<(u64, u64, Option<u64>)> {
         return None;
     }
     Some((start, end, total))
+}
+
+fn enforce_download_size(total: Option<u64>, max_bytes: u64) -> Result<(), String> {
+    if total.is_some_and(|total| total > max_bytes) {
+        return Err(format!(
+            "Download exceeds maximum size (limit {max_bytes} bytes)"
+        ));
+    }
+    Ok(())
+}
+
+fn checked_downloaded(downloaded: u64, chunk_len: usize, max_bytes: u64) -> Result<u64, String> {
+    let next = downloaded.saturating_add(chunk_len as u64);
+    if next > max_bytes {
+        return Err(format!(
+            "Download exceeds maximum size (limit {max_bytes} bytes)"
+        ));
+    }
+    Ok(next)
 }
 
 #[derive(Default)]
@@ -372,6 +572,7 @@ pub async fn download_file(
     const CHUNK_SIZE: u64 = 4 * 1024 * 1024;
     // A range response should never be much larger than the requested chunk.
     const MAX_RANGE_BODY_BYTES: usize = (CHUNK_SIZE as usize) * 2;
+    const MAX_DOWNLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
     const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 
     check_download_url(&url, crate::offline::is_strict_offline())?;
@@ -383,7 +584,9 @@ pub async fn download_file(
         response: reqwest::Response,
         file: &mut tokio::fs::File,
         total: Option<u64>,
+        max_bytes: u64,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        enforce_download_size(total, max_bytes)?;
         let mut stream = response.bytes_stream();
         let mut downloaded = 0u64;
         let mut last_emit = Instant::now();
@@ -392,8 +595,8 @@ pub async fn download_file(
                 return Err("download cancelled".into());
             }
             let chunk = chunk.map_err(sanitize_reqwest_error)?;
+            downloaded = checked_downloaded(downloaded, chunk.len(), max_bytes)?;
             file.write_all(&chunk).await?;
-            downloaded += chunk.len() as u64;
             if last_emit.elapsed() >= Duration::from_millis(250) {
                 emit_download_progress(app, download_id, downloaded, total);
                 last_emit = Instant::now();
@@ -488,13 +691,18 @@ pub async fn download_file(
                 if start != 0 {
                     return Err("Range response started at an unexpected offset".into());
                 }
+                enforce_download_size(total_len, MAX_DOWNLOAD_BYTES)
+                    .map_err(|message| std::io::Error::new(std::io::ErrorKind::InvalidData, message))?;
+                checked_downloaded(0, (end - start + 1) as usize, MAX_DOWNLOAD_BYTES)
+                    .map_err(|message| std::io::Error::new(std::io::ErrorKind::InvalidData, message))?;
 
                 let first_bytes = read_limited_bytes(first_resp, MAX_RANGE_BODY_BYTES).await?;
                 if first_bytes.len() as u64 != end - start + 1 {
                     return Err("Range response length did not match Content-Range".into());
                 }
+                let mut offset = checked_downloaded(0, first_bytes.len(), MAX_DOWNLOAD_BYTES)
+                    .map_err(|message| std::io::Error::new(std::io::ErrorKind::InvalidData, message))?;
                 file.write_all(&first_bytes).await?;
-                let mut offset = first_bytes.len() as u64;
                 emit_download_progress(app, download_id, offset, total_len);
 
                 if !first_bytes.is_empty() {
@@ -598,8 +806,11 @@ pub async fn download_file(
                         if cancel.is_some_and(|token| token.is_cancelled()) {
                             return Err("download cancelled".into());
                         }
+                        offset = checked_downloaded(offset, bytes.len(), MAX_DOWNLOAD_BYTES)
+                            .map_err(|message| {
+                                std::io::Error::new(std::io::ErrorKind::InvalidData, message)
+                            })?;
                         file.write_all(&bytes).await?;
-                        offset += bytes.len() as u64;
                         emit_download_progress(app, download_id, offset, total_len);
                     }
                 }
@@ -623,7 +834,16 @@ pub async fn download_file(
                     return Err(format!("HTTP error: {}", resp.status()).into());
                 }
                 let total = resp.content_length();
-                stream_body_to_file(app, download_id, cancel, resp, &mut file, total).await?;
+                stream_body_to_file(
+                    app,
+                    download_id,
+                    cancel,
+                    resp,
+                    &mut file,
+                    total,
+                    MAX_DOWNLOAD_BYTES,
+                )
+                .await?;
             } else if status == StatusCode::RANGE_NOT_SATISFIABLE {
                 let fallback_client = crate::net::http_client_builder()
                     .user_agent(USER_AGENT)
@@ -639,7 +859,16 @@ pub async fn download_file(
                     return Err(format!("HTTP error: {}", resp.status()).into());
                 }
                 let total = resp.content_length();
-                stream_body_to_file(app, download_id, cancel, resp, &mut file, total).await?;
+                stream_body_to_file(
+                    app,
+                    download_id,
+                    cancel,
+                    resp,
+                    &mut file,
+                    total,
+                    MAX_DOWNLOAD_BYTES,
+                )
+                .await?;
             } else {
                 return Err(format!("HTTP error: {status}").into());
             }
@@ -830,6 +1059,136 @@ mod tests {
 
             assert!(result.is_err());
         }
+
+        #[test]
+        fn rejects_absolute_and_traversal_paths() {
+            let temp = tempdir().unwrap();
+            for (name, payload) in [
+                ("../escape.txt", "escape"),
+                ("/absolute.txt", "absolute"),
+                ("sub/../../escape2.txt", "escape2"),
+            ] {
+                let zip_path = temp.path().join("bad.zip");
+                let dest_path = temp.path().join("output");
+                create_test_zip(&zip_path, &[(name, payload.as_bytes())]);
+
+                let error = extract_zip_impl(&zip_path, &dest_path).unwrap_err();
+                assert!(
+                    error.contains("traversal")
+                        || error.contains("absolute")
+                        || error.contains("Unsafe"),
+                    "{name}: {error}"
+                );
+                assert!(!temp.path().join("escape.txt").exists());
+                assert!(!temp.path().join("absolute.txt").exists());
+                assert!(!temp.path().join("escape2.txt").exists());
+            }
+        }
+
+        #[test]
+        fn enforces_entry_count_and_size_limits() {
+            let temp = tempdir().unwrap();
+            let zip_path = temp.path().join("limits.zip");
+            let dest_path = temp.path().join("output");
+            create_test_zip(&zip_path, &[("a.txt", b"1234"), ("b.txt", b"5678")]);
+
+            let entries = extract_zip_with_limits(&zip_path, &dest_path, 1, 1024, 1024)
+                .expect_err("entry count limit");
+            assert!(entries.contains("too many entries"), "{entries}");
+
+            let entry_size = extract_zip_with_limits(&zip_path, &dest_path, 10, 3, 1024)
+                .expect_err("entry size limit");
+            assert!(entry_size.contains("too large"), "{entry_size}");
+
+            let total_size = extract_zip_with_limits(&zip_path, &dest_path, 10, 1024, 7)
+                .expect_err("total size limit");
+            assert!(total_size.contains("too large"), "{total_size}");
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn rejects_writes_through_existing_symlinks() {
+            use std::os::unix::fs::symlink;
+
+            let temp = tempdir().unwrap();
+            let zip_path = temp.path().join("symlink.zip");
+            let dest_path = temp.path().join("output");
+            let outside = tempdir().unwrap();
+            fs::create_dir_all(&dest_path).unwrap();
+            symlink(outside.path(), dest_path.join("sub")).unwrap();
+            create_test_zip(&zip_path, &[("sub/evil.txt", b"evil")]);
+
+            let error = extract_zip_impl(&zip_path, &dest_path).unwrap_err();
+            assert!(error.contains("symlink"), "{error}");
+            assert!(!outside.path().join("evil.txt").exists());
+        }
+    }
+
+    mod copy_dir_recursive {
+        use super::*;
+
+        #[test]
+        fn copies_nested_files() {
+            let temp = tempfile::tempdir().unwrap();
+            let from = temp.path().join("from");
+            let to = temp.path().join("to");
+            fs::create_dir_all(from.join("sub")).unwrap();
+            fs::write(from.join("root.txt"), b"root").unwrap();
+            fs::write(from.join("sub/nested.txt"), b"nested").unwrap();
+
+            copy_dir_recursive_impl(&from, &to).unwrap();
+
+            assert_eq!(fs::read_to_string(to.join("root.txt")).unwrap(), "root");
+            assert_eq!(
+                fs::read_to_string(to.join("sub/nested.txt")).unwrap(),
+                "nested"
+            );
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn rejects_symlinks_that_escape_the_source() {
+            use std::os::unix::fs::symlink;
+
+            let temp = tempfile::tempdir().unwrap();
+            let from = temp.path().join("from");
+            let to = temp.path().join("to");
+            let outside = temp.path().join("outside.txt");
+            fs::create_dir_all(&from).unwrap();
+            fs::write(&outside, b"secret").unwrap();
+            symlink(&outside, from.join("link.txt")).unwrap();
+
+            let error = copy_dir_recursive_impl(&from, &to).unwrap_err();
+            assert!(error.to_string().contains("escapes"), "{error}");
+            assert!(!to.join("link.txt").exists());
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn rejects_symlink_cycles() {
+            use std::os::unix::fs::symlink;
+
+            let temp = tempfile::tempdir().unwrap();
+            let from = temp.path().join("from");
+            let to = temp.path().join("to");
+            fs::create_dir_all(&from).unwrap();
+            fs::write(from.join("file.txt"), b"data").unwrap();
+            symlink(&from, from.join("loop")).unwrap();
+
+            let error = copy_dir_recursive_impl(&from, &to).unwrap_err();
+            assert!(error.to_string().contains("cycle"), "{error}");
+        }
+
+        #[test]
+        fn rejects_destination_inside_source() {
+            let temp = tempfile::tempdir().unwrap();
+            let from = temp.path().join("from");
+            fs::create_dir_all(&from).unwrap();
+            fs::write(from.join("file.txt"), b"data").unwrap();
+
+            let error = copy_dir_recursive_impl(&from, &from.join("nested")).unwrap_err();
+            assert!(error.to_string().contains("inside"), "{error}");
+        }
     }
 
     mod download_file {
@@ -914,6 +1273,20 @@ mod tests {
                 "https://apiv2.monochrome.st"
             );
             assert_eq!(log_url("not a url"), "<invalid url>");
+        }
+
+        #[test]
+        fn enforces_download_size_limits_for_known_and_unknown_totals() {
+            assert!(enforce_download_size(Some(100), 100).is_ok());
+            assert!(enforce_download_size(None, 100).is_ok());
+            let error = enforce_download_size(Some(101), 100).unwrap_err();
+            assert!(error.contains("maximum size"), "{error}");
+
+            assert_eq!(checked_downloaded(90, 10, 100).unwrap(), 100);
+            let error = checked_downloaded(90, 11, 100).unwrap_err();
+            assert!(error.contains("maximum size"), "{error}");
+            let error = checked_downloaded(u64::MAX, 1, 100).unwrap_err();
+            assert!(error.contains("maximum size"), "{error}");
         }
     }
 }

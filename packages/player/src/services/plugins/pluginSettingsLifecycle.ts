@@ -1,5 +1,6 @@
 import type { SettingDefinition } from '@nuclearplayer/plugin-sdk';
 
+import { useCustomViewsStore } from '../../stores/customViewsStore';
 import {
   removePluginSettingValues,
   unregisterPluginSettings,
@@ -34,12 +35,22 @@ export const forgetArchivedPluginSettings = (pluginId: string): void => {
   archivedSettings.delete(pluginId);
 };
 
+const unregisterPluginViews = (pluginId: string): void => {
+  const customViews = useCustomViewsStore.getState();
+  for (const registered of Object.values(customViews.views)) {
+    if (registered.pluginId === pluginId) {
+      customViews.unregister(pluginId, registered.view.id);
+    }
+  }
+};
+
 export const clearPluginArtifacts = (
   pluginId: string,
   removeValues = false,
 ): void => {
   unregisterPluginSettings(pluginId);
   widgetRegistry.unregisterPlugin(pluginId);
+  unregisterPluginViews(pluginId);
   archivedSettings.delete(pluginId);
   if (removeValues) {
     removePluginSettingValues(pluginId);

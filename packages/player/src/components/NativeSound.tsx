@@ -38,6 +38,9 @@ import { useSoundStore } from '../stores/soundStore';
 // (a native state event or playbackIsPlaying()) before treating it as playing.
 const NATIVE_PLAY_CONFIRM_TIMEOUT_MS = 4_000;
 
+const finiteOrZero = (value: number): number =>
+  Number.isFinite(value) ? value : 0;
+
 export const nativePlaybackAvailable = (): boolean =>
   typeof window !== 'undefined' &&
   typeof window.SonariumAndroid?.playbackSetSource === 'function';
@@ -63,6 +66,14 @@ export const NativeSound: React.FC<SoundProps> = ({
   // pause arriving after a quick resume made the media key look ignored.
   const nativeStatusRef = useRef<'playing' | 'paused' | null>(null);
   const playConfirmTimerRef = useRef<number | null>(null);
+  // Queue sync bookkeeping lives in refs so a new src object with the same url
+  // (or any effect re-run) does not look like a source swap and re-seek.
+  const lastWindowSignatureRef = useRef<string | null>(null);
+  const syncedUrlRef = useRef<string | null>(null);
+  const syncedItemIdRef = useRef<string | null>(null);
+  // Set when ExoPlayer ends a source that the JS side restarts in place
+  // (repeat-one / repeat-all single item). The next seek restarts playback.
+  const restartAfterEndRef = useRef(false);
 
   const clearPlayConfirmTimer = useCallback(() => {
     if (playConfirmTimerRef.current !== null) {
@@ -78,7 +89,13 @@ export const NativeSound: React.FC<SoundProps> = ({
       if (useSoundStore.getState().status !== 'playing') {
         return;
       }
-      if (window.SonariumAndroid?.playbackIsPlaying?.() === true) {
+      let playing = false;
+      try {
+        playing = window.SonariumAndroid?.playbackIsPlaying?.() === true;
+      } catch {
+        playing = false;
+      }
+      if (playing) {
         return;
       }
       // The play request never became native playback (for example a denied
@@ -93,7 +110,13 @@ export const NativeSound: React.FC<SoundProps> = ({
     (android: NonNullable<Window['SonariumAndroid']>) => {
       playStartedAtRef.current = Date.now();
       nativeStatusRef.current = 'playing';
-      android.playbackPlay?.();
+      try {
+        android.playbackPlay?.();
+      } catch {
+        nativeStatusRef.current = 'paused';
+        useSoundStore.getState().syncStatus('paused');
+        return;
+      }
       armPlayConfirmTimer();
     },
     [armPlayConfirmTimer],
@@ -108,23 +131,21 @@ export const NativeSound: React.FC<SoundProps> = ({
       return;
     }
 
-    let lastSignature: string | null = null;
-    let syncedUrl: string | null = null;
-    let syncedItemId: string | null = null;
-
     const sync = (force: boolean): void => {
       const state = useQueueStore.getState();
       const item = state.getCurrentItem();
-      if (!item) {
+      if (!item || !src.url?.trim()) {
         return;
       }
 
-      const srcChanged = syncedUrl !== src.url;
-      const currentSourceChanged = srcChanged || syncedItemId !== item.id;
+      const srcChanged = syncedUrlRef.current !== src.url;
+      const currentSourceChanged =
+        srcChanged || syncedItemIdRef.current !== item.id;
       // A native auto advance changes the current queue item but leaves
       // src.url on the previous track until JS resolves the new one. Do not
       // rebuild a window from that stale url.
-      if (!srcChanged && !force && syncedItemId !== item.id) {
+      if (!srcChanged && !force && syncedItemIdRef.current !== item.id) {
+        restartAfterEndRef.current = false;
         return;
       }
 
@@ -141,50 +162,73 @@ export const NativeSound: React.FC<SoundProps> = ({
 
       if (window && android.playbackSetQueue) {
         const signature = nativeQueueWindowSignature(window);
-        if (!srcChanged && signature === lastSignature) {
+        if (!srcChanged && signature === lastWindowSignatureRef.current) {
           return;
         }
-        lastSignature = signature;
-        syncedUrl = src.url;
-        syncedItemId = item.id;
+        try {
+          android.playbackSetQueue(
+            JSON.stringify(window.items),
+            window.startIndex,
+          );
+        } catch {
+          // Bridge may be gone during reload; retry on the next state change.
+          return;
+        }
+        lastWindowSignatureRef.current = signature;
+        syncedUrlRef.current = src.url;
+        syncedItemIdRef.current = item.id;
         if (currentSourceChanged) {
+          restartAfterEndRef.current = false;
           sourceSetAtRef.current = Date.now();
           sourceReadyRef.current = false;
           playStartedAtRef.current = Date.now();
         }
-        android.playbackSetQueue(
-          JSON.stringify(window.items),
-          window.startIndex,
-        );
         const startMs = (src.startPositionSeconds ?? 0) * 1000;
         // Only apply the initial position when the source itself changed.
         // Queue/window resyncs keep the same source and must not jump a
         // resumed track back to its saved start position.
-        if (currentSourceChanged && startMs > 0) {
-          android.playbackSeek?.(startMs);
+        if (
+          currentSourceChanged &&
+          Number.isFinite(startMs) &&
+          startMs > 0
+        ) {
+          try {
+            android.playbackSeek?.(startMs);
+          } catch {
+            // bridge may be gone during reload
+          }
         }
         // A source swap can arrive while the service is paused by the old
-        // component teardown; keep the transport in step with the store.
-        if (useSoundStore.getState().status === 'playing') {
+        // component teardown; keep the transport in step with the store. A
+        // lookahead-only window resync must not re-request playback: that
+        // could steal focus back while the service is paused for a call.
+        if (
+          currentSourceChanged &&
+          useSoundStore.getState().status === 'playing'
+        ) {
           requestNativePlay(android);
         }
         return;
       }
 
-      if (!srcChanged) {
+      if (!currentSourceChanged) {
         return;
       }
-      syncedUrl = src.url;
-      syncedItemId = item.id;
-      if (currentSourceChanged) {
-        sourceSetAtRef.current = Date.now();
-        sourceReadyRef.current = false;
-        playStartedAtRef.current = Date.now();
+      try {
+        android.playbackSetSource?.(
+          src.url,
+          (src.startPositionSeconds ?? 0) * 1000,
+        );
+      } catch {
+        return;
       }
-      android.playbackSetSource?.(
-        src.url,
-        (src.startPositionSeconds ?? 0) * 1000,
-      );
+      syncedUrlRef.current = src.url;
+      syncedItemIdRef.current = item.id;
+      lastWindowSignatureRef.current = null;
+      restartAfterEndRef.current = false;
+      sourceSetAtRef.current = Date.now();
+      sourceReadyRef.current = false;
+      playStartedAtRef.current = Date.now();
       if (useSoundStore.getState().status === 'playing') {
         requestNativePlay(android);
       }
@@ -245,12 +289,20 @@ export const NativeSound: React.FC<SoundProps> = ({
       if (status === 'paused' && restoredPaused) {
         return;
       }
-      android.playbackPause?.();
+      try {
+        android.playbackPause?.();
+      } catch {
+        // bridge may be gone during reload
+      }
     }
   }, [status, requestNativePlay, clearPlayConfirmTimer]);
 
   // Seek: only fires when the seek command version changes, mirroring hifi.
-  const appliedSeekVersionRef = useRef<number | undefined>(undefined);
+  // Version 0 is the initial store state, not a user seek; replaying it on
+  // mount would seek a restored native session away from its live position.
+  const appliedSeekVersionRef = useRef<number | undefined>(
+    seekVersion === 0 ? 0 : undefined,
+  );
   useEffect(() => {
     if (
       seekVersion === undefined ||
@@ -259,11 +311,30 @@ export const NativeSound: React.FC<SoundProps> = ({
       return;
     }
     appliedSeekVersionRef.current = seekVersion;
-    if (seek === undefined || seek < 0) {
+    if (
+      seek === undefined ||
+      !Number.isFinite(seek) ||
+      seek < 0
+    ) {
+      restartAfterEndRef.current = false;
       return;
     }
-    window.SonariumAndroid?.playbackSeek?.(seek * 1000);
-  }, [seekVersion, seek]);
+    const android = window.SonariumAndroid;
+    if (!android) {
+      return;
+    }
+    try {
+      android.playbackSeek?.(seek * 1000);
+    } catch {
+      return;
+    }
+    if (restartAfterEndRef.current) {
+      restartAfterEndRef.current = false;
+      if (useSoundStore.getState().status === 'playing') {
+        requestNativePlay(android);
+      }
+    }
+  }, [seekVersion, seek, requestNativePlay]);
 
   // Keep the native effects in step with the DSP settings.
   useEffect(() => {
@@ -272,14 +343,23 @@ export const NativeSound: React.FC<SoundProps> = ({
       const bitPerfect = isBitPerfectMode();
       // DSP bypass applies to the native engine as well; otherwise switching
       // to the default native path would silently keep EQ/bass/speed active.
+      const eqBands = bitPerfect
+        ? [0, 0, 0, 0, 0]
+        : state.eqBands.map(finiteOrZero);
+      const speed =
+        !bitPerfect &&
+        Number.isFinite(state.playbackSpeed) &&
+        state.playbackSpeed > 0
+          ? state.playbackSpeed
+          : 1;
       window.SonariumAndroid?.playbackSetDsp?.(
-        JSON.stringify(bitPerfect ? [0, 0, 0, 0, 0] : state.eqBands),
-        bitPerfect ? 0 : state.bassBoostDb,
-        bitPerfect ? 0 : state.loudnessBoostDb,
+        JSON.stringify(eqBands),
+        bitPerfect ? 0 : finiteOrZero(state.bassBoostDb),
+        bitPerfect ? 0 : finiteOrZero(state.loudnessBoostDb),
       );
       window.SonariumAndroid?.playbackSetSpeed?.(
-        bitPerfect ? 1 : state.playbackSpeed,
-        state.preservePitch,
+        speed,
+        Boolean(state.preservePitch),
       );
     };
     push();
@@ -349,7 +429,7 @@ export const NativeSound: React.FC<SoundProps> = ({
 
   // Volume (0-100 in props, 0-1 for ExoPlayer).
   useEffect(() => {
-    if (volume === undefined) {
+    if (volume === undefined || !Number.isFinite(volume)) {
       return;
     }
     window.SonariumAndroid?.playbackSetVolume?.(
@@ -371,14 +451,16 @@ export const NativeSound: React.FC<SoundProps> = ({
       nativeStatusRef.current = 'playing';
       useSoundStore.getState().syncStatus('playing');
     }
-    window.__NUCLEAR_NATIVE_PLAYBACK__ = (event) => {
+    const handler: NonNullable<Window['__NUCLEAR_NATIVE_PLAYBACK__']> = (
+      event,
+    ) => {
       const handlers = eventsRef.current;
       switch (event.type) {
         case 'ready':
           sourceReadyRef.current = true;
           handlers.onCanPlay?.();
           break;
-        case 'ended':
+        case 'ended': {
           // A source that fails right after it is handed to ExoPlayer can
           // report ENDED before ever becoming ready. Ignore only that case so
           // short tracks and tracks that reached READY still advance normally.
@@ -388,9 +470,21 @@ export const NativeSound: React.FC<SoundProps> = ({
           ) {
             break;
           }
+          restartAfterEndRef.current = true;
           handlers.onEnd?.();
+          const current = useQueueStore.getState().getCurrentItem();
+          const sound = useSoundStore.getState();
+          if (
+            !current ||
+            sound.status !== 'playing' ||
+            (sound.srcItemId !== null && sound.srcItemId !== current.id) ||
+            syncedItemIdRef.current !== current.id
+          ) {
+            restartAfterEndRef.current = false;
+          }
           break;
-        case 'state':
+        }
+        case 'state': {
           if (event.reason === 'background-start') {
             const message =
               event.message || 'Native playback service could not start';
@@ -410,31 +504,52 @@ export const NativeSound: React.FC<SoundProps> = ({
             break;
           }
           clearPlayConfirmTimer();
-          if (event.playing) {
-            playStartedAtRef.current = Date.now();
-            nativeStatusRef.current = 'playing';
-            useSoundStore.getState().syncStatus('playing');
-          } else {
-            // The service only emits a non-focus pause when playback was
-            // explicitly paused (user, system media button, focus refusal or
-            // a denied background service start), never for a transient
-            // buffer underrun, so sync it immediately.
-            nativeStatusRef.current = 'paused';
-            useSoundStore.getState().syncStatus('paused');
+          const next = event.playing ? 'playing' : 'paused';
+          if (
+            nativeStatusRef.current === next &&
+            useSoundStore.getState().status === next
+          ) {
+            break;
           }
+          if (next === 'playing') {
+            playStartedAtRef.current = Date.now();
+          }
+          // The service only emits a non-focus pause when playback was
+          // explicitly paused (user, system media button, focus refusal or
+          // a denied background service start), never for a transient
+          // buffer underrun, so sync it immediately.
+          nativeStatusRef.current = next;
+          useSoundStore.getState().syncStatus(next);
           break;
+        }
         case 'position':
           handlers.onTimeUpdate?.({
-            position: (event.positionMs ?? 0) / 1000,
-            duration: (event.durationMs ?? 0) / 1000,
+            position:
+              typeof event.positionMs === 'number' &&
+              Number.isFinite(event.positionMs)
+                ? Math.max(0, event.positionMs) / 1000
+                : 0,
+            duration:
+              typeof event.durationMs === 'number' &&
+              Number.isFinite(event.durationMs)
+                ? Math.max(0, event.durationMs) / 1000
+                : 0,
           });
           break;
-        case 'track-changed':
-          sourceSetAtRef.current = Date.now();
-          sourceReadyRef.current = false;
-          playStartedAtRef.current = Date.now();
-          applyNativeTrackChange(event.index, event.mediaId, event.positionMs);
+        case 'track-changed': {
+          const changed = applyNativeTrackChange(
+            event.index,
+            event.mediaId,
+            event.positionMs,
+          );
+          if (changed) {
+            restartAfterEndRef.current = false;
+            sourceSetAtRef.current = Date.now();
+            sourceReadyRef.current = false;
+            playStartedAtRef.current = Date.now();
+          }
           break;
+        }
         case 'error': {
           clearPlayConfirmTimer();
           const message = event.message || event.code || 'Playback error';
@@ -448,9 +563,12 @@ export const NativeSound: React.FC<SoundProps> = ({
         }
       }
     };
+    window.__NUCLEAR_NATIVE_PLAYBACK__ = handler;
     return () => {
       clearPlayConfirmTimer();
-      delete window.__NUCLEAR_NATIVE_PLAYBACK__;
+      if (window.__NUCLEAR_NATIVE_PLAYBACK__ === handler) {
+        delete window.__NUCLEAR_NATIVE_PLAYBACK__;
+      }
     };
   }, [clearPlayConfirmTimer]);
 

@@ -48,13 +48,14 @@ const invokeMonochrome = <T>(
 
 // The native plugin can block on the Cloudflare challenge. Never leave the
 // queue item loading forever if the challenge or the network wedges.
-const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
+const withTimeout = <T>(
+  promise: Promise<T>,
+  ms: number,
+  timeoutMessage: string,
+): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error('Monochrome playback check timed out')),
-      ms,
-    );
+    timer = setTimeout(() => reject(new Error(timeoutMessage)), ms);
   });
   return Promise.race([promise, timeout]).finally(() => {
     if (timer) {
@@ -80,18 +81,37 @@ export const monochromeHost = {
   setChallengeTheme: (theme: MonochromeChallengeTheme): Promise<unknown> =>
     invokeMonochrome('set_challenge_theme', { ...theme }),
 
+  // The native challenge covers the load retries and user interaction while
+  // Turnstile is visible. Keep these call timeouts above that budget so the
+  // JS side never cancels a challenge the user is actively solving.
   ensureSession: (): Promise<{ session: string; expires: number }> =>
-    withTimeout(invokeMonochrome('ensure_session'), 60_000),
+    withTimeout(
+      invokeMonochrome('ensure_session'),
+      180_000,
+      'Monochrome playback check timed out',
+    ),
 
   search: (query: string, maxResults = 10): Promise<MonochromeSearchResult[]> =>
-    withTimeout(invokeMonochrome('search', { query, maxResults }), 45_000),
+    withTimeout(
+      invokeMonochrome('search', { query, maxResults }),
+      45_000,
+      'Monochrome search timed out',
+    ),
 
   getStream: (
     trackId: string,
     exclude: string[] = [],
   ): Promise<MonochromeStreamInfo> =>
-    withTimeout(invokeMonochrome('get_stream', { trackId, exclude }), 125_000),
+    withTimeout(
+      invokeMonochrome('get_stream', { trackId, exclude }),
+      300_000,
+      'Monochrome playback check timed out',
+    ),
 
   report: (trackId: string, source: string, ok: boolean): Promise<unknown> =>
-    withTimeout(invokeMonochrome('report', { trackId, source, ok }), 15_000),
+    withTimeout(
+      invokeMonochrome('report', { trackId, source, ok }),
+      15_000,
+      'Monochrome playback report timed out',
+    ),
 };

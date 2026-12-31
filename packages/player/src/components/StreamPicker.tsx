@@ -86,7 +86,7 @@ export const StreamPicker: FC<StreamPickerProps> = ({
   >(null);
   const autoSearchedStreamItemRef = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  useModalFocus(open, dialogRef);
+  useModalFocus(open, dialogRef, onClose);
 
   const currentItemId = currentItem?.id;
   const itemTrack = currentItem?.track;
@@ -174,19 +174,6 @@ export const StreamPicker: FC<StreamPickerProps> = ({
       setReportingCandidateId(null);
     }
   };
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
 
   useEffect(() => {
     if (

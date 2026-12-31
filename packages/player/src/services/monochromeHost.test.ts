@@ -65,6 +65,40 @@ describe('monochromeHost', () => {
     });
   });
 
+  it('reports a search timeout as a search timeout, not a playback check timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      invoke.mockReturnValueOnce(new Promise(() => {}));
+      const pending = monochromeHost
+        .search('meshuggah')
+        .catch((error) => error);
+      await vi.advanceTimersByTimeAsync(45_000);
+      const error = await pending;
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toBe('Monochrome search timed out');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a getStream timeout as a playback check timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      invoke.mockReturnValueOnce(new Promise(() => {}));
+      const pending = monochromeHost
+        .getStream('12345678901234567')
+        .catch((error) => error);
+      await vi.advanceTimersByTimeAsync(300_000);
+      const error = await pending;
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toBe(
+        'Monochrome playback check timed out',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('still passes the challenge theme through while strict offline is on', async () => {
     await setStrictOffline(true);
 

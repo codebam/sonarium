@@ -4,7 +4,13 @@ import type { StreamingProvider } from '@nuclearplayer/plugin-sdk';
 import { errorMessage } from '../utils/errorMessage';
 import { monochromeHost, type MonochromeStreamInfo } from './monochromeHost';
 import { providersHost } from './providersHost';
-import { NonRetryableStreamError, RetryableStreamError } from './streamingHost';
+import {
+  beginProviderInteraction,
+  ChallengeRequiredError,
+  endProviderInteraction,
+  NonRetryableStreamError,
+  RetryableStreamError,
+} from './streamingHost';
 
 export const MONOCHROME_PROVIDER_ID = 'sonarium-monochrome';
 
@@ -156,9 +162,17 @@ const resolveStreamOnce = (trackId: string): Promise<MonochromeStreamInfo> => {
   // Coalesce concurrent lookups but do not cache failures: the retry policy
   // sleeps before retrying, and a failure memo shorter than that sleep would
   // reject the retry without ever talking to the provider again.
-  const request = monochromeHost.getStream(trackId);
+  beginProviderInteraction(MONOCHROME_PROVIDER_ID);
+  let request: Promise<MonochromeStreamInfo>;
+  try {
+    request = monochromeHost.getStream(trackId);
+  } catch (error) {
+    endProviderInteraction(MONOCHROME_PROVIDER_ID);
+    throw error;
+  }
   streamRequests.set(trackId, request);
   const clear = () => {
+    endProviderInteraction(MONOCHROME_PROVIDER_ID);
     if (streamRequests.get(trackId) === request) {
       streamRequests.delete(trackId);
     }
@@ -287,13 +301,18 @@ export const registerBuiltInMonochromeProvider = (): void => {
         info = await resolveStreamOnce(candidateId);
       } catch (error) {
         const message = errorMessage(error);
-        // A dismissed/cancelled Cloudflare check or a strict-offline refusal
-        // is not transient; retrying only reopens the challenge or stalls
+        // The Cloudflare check outcome is user-facing state, not a provider
+        // failure. Never retry it and never switch the track to another
+        // provider because the user cancelled, timed out, or closed it.
+        if (/playback check/i.test(message)) {
+          throw new ChallengeRequiredError(message);
+        }
+        // A strict-offline refusal is not transient; retrying only stalls
         // playback. Only real network/rate-limit/5xx failures retry.
         const retryable =
           /timeout|timed out|failed to connect|enetunreach|429|too many requests|\b5\d\d\b/i.test(
             message,
-          ) && !/playback check|strict offline/i.test(message);
+          ) && !/strict offline/i.test(message);
         if (retryable) {
           throw new RetryableStreamError(message, 8_000, 2);
         }

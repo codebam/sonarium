@@ -6,10 +6,12 @@ import { useQueueStore } from '../../stores/queue/queueStore';
 import { useSoundStore } from '../../stores/soundStore';
 import { errorMessage } from '../../utils/errorMessage';
 import { Logger } from '../logger';
+import { MONOCHROME_PROVIDER_ID } from '../monochromeProvider';
 import { playbackManager } from '../playback';
 import {
   getActiveStreamingProvider,
   hasActiveStreamingProvider,
+  isProviderInteractionPending,
   isStreamExpired,
   resolveAllProviderCandidates,
   streamingHost,
@@ -25,11 +27,6 @@ import { candidateMatchesTrack } from './candidateMatch';
 import { candidatesForTrack } from './candidateSource';
 import { isOfflineBypassed } from './offlineBypass';
 import { prefetchUpcomingStreams } from './streamPrefetcher';
-
-// The active provider can block behind a Cloudflare challenge or a stalled
-// network call for a minute. Wait only long enough for a healthy provider,
-// then fall back to the remaining installed streaming sources.
-export const PRIMARY_PROVIDER_TIMEOUT_MS = 15_000;
 
 const isPlayableLocalUrl = (url: string): boolean =>
   url.startsWith('blob:') ||
@@ -310,21 +307,44 @@ export class StreamResolution {
       return;
     }
 
-    const candidates = options.allProviders
-      ? await resolveAllProviderCandidates(
-          current.track,
-          5_000,
-          options.excludeProviders,
-        )
-      : await this.candidatesWithTimeout(
+    let candidates: StreamCandidate[] | undefined;
+    if (options.allProviders) {
+      candidates = await resolveAllProviderCandidates(
+        current.track,
+        5_000,
+        options.excludeProviders,
+      );
+    } else {
+      // Let the active provider's own host timeout govern the lookup. A short
+      // streamResolution race aborted slow Monochrome searches and silently
+      // switched an active Monochrome track to YouTube.
+      try {
+        candidates = await candidatesForTrack(
           current.track,
           options.providerId,
-          PRIMARY_PROVIDER_TIMEOUT_MS,
         );
+      } catch (error) {
+        Logger.streaming.warn(
+          `Provider candidate lookup failed: ${errorMessage(error)}`,
+        );
+        candidates = undefined;
+      }
+    }
     if (signal.aborted || !this.hasQueuedItem(item.id)) {
       return;
     }
     if (!candidates || candidates.length === 0) {
+      if (this.providerInteractionBlocksFallback(options)) {
+        this.failItem(item.id, 'streaming:errors.allCandidatesFailed');
+        return;
+      }
+      if (
+        !candidates &&
+        this.activeProviderLookupFailureBlocksFallback(options)
+      ) {
+        this.failItem(item.id, 'streaming:errors.noCandidatesFound');
+        return;
+      }
       // A creator can be unavailable on the active provider (region block,
       // licensing gap, removed upload). Try every other installed streaming
       // source before surfacing an error.
@@ -362,40 +382,22 @@ export class StreamResolution {
     );
   }
 
-  /**
-   * Bound the active provider's candidate lookup. A stalled provider must not
-   * keep the queue on a spinner: after the timeout the existing fallback chain
-   * queries the other installed providers.
-   */
-  private async candidatesWithTimeout(
-    track: QueueItem['track'],
-    providerId: string | undefined,
-    timeoutMs: number,
-  ): Promise<StreamCandidate[] | undefined> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => {
-        Logger.streaming.warn(
-          `Active streaming provider did not answer within ${timeoutMs}ms; trying other providers`,
-        );
-        resolve(undefined);
-      }, timeoutMs);
-    });
-    try {
-      return await Promise.race([
-        candidatesForTrack(track, providerId),
-        timeout,
-      ]);
-    } catch (error) {
-      Logger.streaming.warn(
-        `Provider candidate lookup failed: ${errorMessage(error)}`,
-      );
-      return undefined;
-    } finally {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
+  private providerInteractionBlocksFallback(options: ResolveOptions): boolean {
+    if (options.allProviders) {
+      return false;
     }
+    const activeProviderId =
+      options.providerId ?? getActiveStreamingProvider()?.id;
+    return isProviderInteractionPending(activeProviderId);
+  }
+
+  private activeProviderLookupFailureBlocksFallback(
+    options: ResolveOptions,
+  ): boolean {
+    if (options.allProviders || options.providerId) {
+      return false;
+    }
+    return getActiveStreamingProvider()?.id === MONOCHROME_PROVIDER_ID;
   }
 
   async resolveWithFreshStreams(
@@ -424,7 +426,11 @@ export class StreamResolution {
     signal: AbortSignal,
     options: ResolveOptions,
   ): Promise<boolean> {
-    if (!options.retryExcludedProviders || !options.excludeProviders?.length) {
+    if (
+      !options.retryExcludedProviders ||
+      !options.excludeProviders?.length ||
+      this.providerInteractionBlocksFallback(options)
+    ) {
       return false;
     }
     const candidates = await resolveAllProviderCandidates(
@@ -519,6 +525,13 @@ export class StreamResolution {
 
     if (resolved.failed || !resolved.stream?.url?.trim()) {
       useQueueStore.getState().removeCandidate(item.id, candidate.id);
+      if (resolved.failureReason === 'challenge' && !options.allProviders) {
+        // The user cancelled or closed the provider's playback check. Trying
+        // another provider here silently switches the track to YouTube; keep
+        // the failure on this provider so an explicit retry can reopen it.
+        this.failItem(item.id, 'streaming:errors.allCandidatesFailed');
+        return;
+      }
       const remaining = candidates.filter(
         (current) => current.id !== candidate.id,
       );
@@ -582,6 +595,9 @@ export class StreamResolution {
     options: ResolveOptions,
   ): Promise<boolean> {
     if (options.allProviders) {
+      return false;
+    }
+    if (this.providerInteractionBlocksFallback(options)) {
       return false;
     }
     const excluded = new Set(options.excludeProviders ?? []);

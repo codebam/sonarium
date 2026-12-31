@@ -92,11 +92,14 @@ const toProviderDescriptor = (value: unknown): unknown => {
   return descriptor;
 };
 
+export const PLUGIN_WORKER_TIMEOUT_MS = 15_000;
+
 export type PluginWorkerHostOptions = {
   pluginId: string;
   code: string;
   api?: NuclearPluginAPI;
   createWorker?: () => PluginWorkerHandle;
+  timeoutMs?: number;
 };
 
 export class PluginWorkerHost {
@@ -104,6 +107,7 @@ export class PluginWorkerHost {
   private readonly code: string;
   private readonly api?: NuclearPluginAPI;
   private readonly createWorker: () => PluginWorkerHandle;
+  private readonly timeoutMs: number;
   private worker?: PluginWorkerHandle;
   private nextRequestId = 1;
   private disposed = false;
@@ -122,6 +126,7 @@ export class PluginWorkerHost {
     this.code = options.code;
     this.api = options.api;
     this.createWorker = options.createWorker ?? createDefaultWorker;
+    this.timeoutMs = options.timeoutMs ?? PLUGIN_WORKER_TIMEOUT_MS;
   }
 
   async start(): Promise<PluginHookName[]> {
@@ -136,12 +141,15 @@ export class PluginWorkerHost {
       this.worker = worker;
       worker.onMessage((message) => this.handleMessage(message));
       worker.onError((error) => this.handleWorkerError(error));
-      const result = await this.request<WorkerPluginHooks>((id) => ({
-        type: 'load',
-        id,
-        pluginId: this.pluginId,
-        code: this.code,
-      }));
+      const result = await this.request<WorkerPluginHooks>(
+        (id) => ({
+          type: 'load',
+          id,
+          pluginId: this.pluginId,
+          code: this.code,
+        }),
+        `Plugin ${this.pluginId} load`,
+      );
       const hooks = result?.hooks;
       if (!Array.isArray(hooks)) {
         throw new Error('Plugin worker returned invalid hook metadata');
@@ -159,11 +167,25 @@ export class PluginWorkerHost {
   }
 
   async invokeHook(hook: PluginHookName): Promise<void> {
-    await this.request<undefined>((id) => ({
-      type: 'invoke-hook',
-      id,
-      hook,
-    }));
+    try {
+      await this.request<undefined>(
+        (id) => ({
+          type: 'invoke-hook',
+          id,
+          hook,
+        }),
+        `Plugin ${this.pluginId} ${hook}`,
+      );
+    } catch (error) {
+      if (
+        error &&
+        typeof error === 'object' &&
+        (error as { code?: unknown }).code === 'plugin-worker-timeout'
+      ) {
+        await this.dispose();
+      }
+      throw error;
+    }
   }
 
   async invokeProvider(
@@ -172,13 +194,17 @@ export class PluginWorkerHost {
     args: unknown[],
   ): Promise<unknown> {
     const rpcArgs = toPlainJsonArgs(args, `provider ${providerId}.${method}`);
-    return this.request((id) => ({
-      type: 'invoke-provider',
-      id,
-      providerId,
-      method,
-      args: rpcArgs,
-    }));
+    return this.request(
+      (id) => ({
+        type: 'invoke-provider',
+        id,
+        providerId,
+        method,
+        args: rpcArgs,
+      }),
+      `Provider ${providerId}.${method}`,
+      0,
+    );
   }
 
   async dispose(): Promise<void> {
@@ -222,6 +248,8 @@ export class PluginWorkerHost {
 
   private request<T extends PluginJsonValue | undefined>(
     createMessage: (id: number) => HostToWorkerMessage,
+    label = `Plugin ${this.pluginId} worker request`,
+    timeoutMs = this.timeoutMs,
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (this.disposed) {
@@ -234,15 +262,40 @@ export class PluginWorkerHost {
         return;
       }
       const id = this.nextRequestId++;
-      this.pending.set(id, {
-        resolve: (value) => resolve(value as T),
-        reject,
-      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = () => {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+      };
+      const settleResolve = (value: PluginJsonValue | undefined) => {
+        cleanup();
+        resolve(value as T);
+      };
+      const settleReject = (error: Error) => {
+        cleanup();
+        reject(error);
+      };
+      this.pending.set(id, { resolve: settleResolve, reject: settleReject });
+      if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
+        timer = setTimeout(() => {
+          if (!this.pending.delete(id)) {
+            return;
+          }
+          settleReject(
+            createHostError(
+              'plugin-worker-timeout',
+              `${label} timed out after ${timeoutMs}ms`,
+            ),
+          );
+        }, timeoutMs);
+      }
       try {
         worker.postMessage(createMessage(id));
       } catch (error) {
         this.pending.delete(id);
-        reject(error instanceof Error ? error : new Error(String(error)));
+        settleReject(error instanceof Error ? error : new Error(String(error)));
       }
     });
   }

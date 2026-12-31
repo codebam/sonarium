@@ -19,10 +19,10 @@ object AudioOutputDiagnostics {
       val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
       val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
       val usbDevices = devices.filter { UsbExclusiveAudioController.isUsbAudioType(it.type) }
-      val bluetoothDevices = devices.filter { isBluetoothAudioType(it.type) }
-      val routed = runCatching { SonariumMediaService.routedOutputDevice() }.getOrNull()
-      val active = routed ?: chooseActiveDevice(am, devices, usbDevices, bluetoothDevices)
-      val activeIsBluetooth = active != null && isBluetoothAudioType(active.type)
+      val bluetoothDevices = devices.filter { AudioRoutePolicy.isBluetoothType(it.type) }
+      val (active, routeSource) =
+        chooseActiveDevice(am, devices, usbDevices, bluetoothDevices)
+      val activeIsBluetooth = active != null && AudioRoutePolicy.isBluetoothType(active.type)
       val activeIsUsb = active != null && UsbExclusiveAudioController.isUsbAudioType(active.type)
       val status = SonariumMediaService.usbExclusiveStatus
       val exclusiveSupported = Build.VERSION.SDK_INT >= 34 &&
@@ -35,13 +35,15 @@ object AudioOutputDiagnostics {
       val bluetoothMaxSampleRate = bluetoothSampleRates.maxOrNull() ?: 0
 
       JSONObject()
+        .put("deviceId", active?.id ?: 0)
         .put("deviceName", active?.productName?.toString() ?: "System output")
-        .put("deviceType", deviceTypeLabel(active?.type))
-        .put("isRemoteOutput", isRemoteOutputType(active?.type))
+        .put("deviceType", AudioRoutePolicy.deviceTypeLabel(active?.type))
+        .put("routeSource", routeSource)
+        .put("isRemoteOutput", active?.let { AudioRoutePolicy.isRemoteType(it.type) } ?: false)
         .put("isBluetoothOutput", activeIsBluetooth)
         .put("bluetoothDeviceCount", bluetoothDevices.size)
         .put("bluetoothDeviceName", active?.takeIf { activeIsBluetooth }?.productName?.toString() ?: "")
-        .put("bluetoothProfile", if (activeIsBluetooth) bluetoothProfileLabel(active?.type) else "")
+        .put("bluetoothProfile", if (activeIsBluetooth) AudioRoutePolicy.bluetoothProfileLabel(active?.type) else "")
         .put("bluetoothMaxSampleRate", bluetoothMaxSampleRate)
         .put("bluetoothSampleRates", bluetoothSampleRates.joinToString(","))
         .put("isUsbDac", activeIsUsb)
@@ -159,71 +161,42 @@ object AudioOutputDiagnostics {
     devices: Array<AudioDeviceInfo>,
     usbDevices: List<AudioDeviceInfo>,
     bluetoothDevices: List<AudioDeviceInfo>,
-  ): AudioDeviceInfo? {
+  ): Pair<AudioDeviceInfo?, String> {
+    // The live AudioTrack route is the most reliable source when the native
+    // player owns output.
+    runCatching { SonariumMediaService.routedOutputDevice() }.getOrNull()?.let {
+      return it to "audiotrack"
+    }
+    // Android 13+ reports the device media attributes route to, including LE
+    // Audio / hearing aids that the legacy Bluetooth flags miss.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val attributesRoute = runCatching {
+        am.getAudioDevicesForAttributes(mediaAttributes()).firstOrNull()
+      }.getOrNull()
+      if (attributesRoute != null) {
+        return attributesRoute to "attributes"
+      }
+    }
     if (am.isBluetoothA2dpOn) {
-      bluetoothDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }?.let { return it }
+      bluetoothDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }?.let {
+        return it to "bluetooth_flag"
+      }
+      bluetoothDevices.firstOrNull()?.let { return it to "bluetooth_flag" }
     }
     if (am.isBluetoothScoOn) {
-      bluetoothDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }?.let { return it }
+      bluetoothDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }?.let {
+        return it to "bluetooth_flag"
+      }
+      bluetoothDevices.firstOrNull()?.let { return it to "bluetooth_flag" }
     }
-    usbDevices.firstOrNull()?.let { return it }
-    return bluetoothDevices.firstOrNull() ?: devices.firstOrNull()
+    usbDevices.firstOrNull()?.let { return it to "device_list" }
+    bluetoothDevices.firstOrNull()?.let { return it to "device_list" }
+    return devices.firstOrNull() to if (devices.isNotEmpty()) "device_list" else "none"
   }
 
-  private fun isBluetoothAudioType(type: Int?): Boolean = when (type) {
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-    AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-    AudioDeviceInfo.TYPE_BLE_HEADSET,
-    AudioDeviceInfo.TYPE_BLE_SPEAKER,
-    AudioDeviceInfo.TYPE_BLE_BROADCAST,
-    AudioDeviceInfo.TYPE_HEARING_AID,
-    -> true
-    else -> false
-  }
-
-  private fun isRemoteOutputType(type: Int?): Boolean = when (type) {
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-    AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-    AudioDeviceInfo.TYPE_BLE_HEADSET,
-    AudioDeviceInfo.TYPE_BLE_SPEAKER,
-    AudioDeviceInfo.TYPE_BLE_BROADCAST,
-    AudioDeviceInfo.TYPE_USB_DEVICE,
-    AudioDeviceInfo.TYPE_USB_HEADSET,
-    AudioDeviceInfo.TYPE_USB_ACCESSORY,
-    AudioDeviceInfo.TYPE_HEARING_AID,
-    AudioDeviceInfo.TYPE_HDMI,
-    AudioDeviceInfo.TYPE_HDMI_ARC,
-    AudioDeviceInfo.TYPE_HDMI_EARC,
-    AudioDeviceInfo.TYPE_DOCK,
-    AudioDeviceInfo.TYPE_LINE_ANALOG,
-    AudioDeviceInfo.TYPE_LINE_DIGITAL,
-    AudioDeviceInfo.TYPE_AUX_LINE,
-    -> true
-    else -> false
-  }
-
-  private fun bluetoothProfileLabel(type: Int?): String = when (type) {
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "A2DP"
-    AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "SCO"
-    AudioDeviceInfo.TYPE_BLE_HEADSET,
-    AudioDeviceInfo.TYPE_BLE_SPEAKER,
-    -> "LE Audio"
-    AudioDeviceInfo.TYPE_BLE_BROADCAST -> "LE Broadcast"
-    AudioDeviceInfo.TYPE_HEARING_AID -> "Hearing aid"
-    else -> ""
-  }
-
-  private fun deviceTypeLabel(type: Int?): String = when (type) {
-    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "usb"
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-    AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-    AudioDeviceInfo.TYPE_BLE_HEADSET,
-    AudioDeviceInfo.TYPE_BLE_SPEAKER,
-    AudioDeviceInfo.TYPE_BLE_BROADCAST,
-    AudioDeviceInfo.TYPE_HEARING_AID,
-    -> "bluetooth"
-    AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired"
-    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
-    else -> "system"
-  }
+  private fun mediaAttributes(): android.media.AudioAttributes =
+    android.media.AudioAttributes.Builder()
+      .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+      .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+      .build()
 }

@@ -50,7 +50,7 @@ describe('hydratePluginsFromRegistry', () => {
       id: 'bootstrap-worker',
       version: '1.0.0',
       main: 'index.js',
-      permissions: ['none'],
+      permissions: ['none', 'providers'],
     });
     PluginFsMock.setReadTextFileByMap({
       [`${path}/index.js`]: `

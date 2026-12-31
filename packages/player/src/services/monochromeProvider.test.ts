@@ -8,7 +8,11 @@ import {
   reportMonochromeCandidate,
 } from './monochromeProvider';
 import { providersHost } from './providersHost';
-import { NonRetryableStreamError, RetryableStreamError } from './streamingHost';
+import {
+  ChallengeRequiredError,
+  NonRetryableStreamError,
+  RetryableStreamError,
+} from './streamingHost';
 
 const mocks = vi.hoisted(() => ({
   search: vi.fn(),
@@ -176,9 +180,11 @@ describe('monochromeProvider', () => {
     );
 
     const provider = getProvider();
-    await expect(provider.getStreamUrl('track-1')).rejects.toBeInstanceOf(
-      NonRetryableStreamError,
-    );
+    const error = await provider
+      .getStreamUrl('track-1')
+      .catch((cause) => cause);
+    expect(error).toBeInstanceOf(ChallengeRequiredError);
+    expect(error).toBeInstanceOf(NonRetryableStreamError);
     expect(mocks.getStream).toHaveBeenCalledTimes(1);
   });
 
@@ -189,8 +195,23 @@ describe('monochromeProvider', () => {
 
     const provider = getProvider();
     await expect(provider.getStreamUrl('track-2')).rejects.toBeInstanceOf(
-      NonRetryableStreamError,
+      ChallengeRequiredError,
     );
+  });
+
+  it('classifies challenge load and interruption errors as challenge state', async () => {
+    for (const message of [
+      'Monochrome playback check failed: Could not load the Monochrome playback check',
+      'Monochrome playback check was interrupted',
+      'Open Sonarium to complete the Monochrome playback check',
+      'Monochrome rejected the playback check; try again',
+    ]) {
+      mocks.getStream.mockRejectedValueOnce(new Error(message));
+      const provider = getProvider();
+      await expect(provider.getStreamUrl('track-3')).rejects.toBeInstanceOf(
+        ChallengeRequiredError,
+      );
+    }
   });
 
   it('still classifies real connection failures as retryable', async () => {

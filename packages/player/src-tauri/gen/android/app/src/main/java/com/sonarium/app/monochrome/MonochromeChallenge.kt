@@ -18,6 +18,8 @@ internal object MonochromeChallenge {
   const val BASE_HOST = "sonarium-challenge.localhost"
 
   const val BRIDGE_NAME = "SonariumChallenge"
+  const val ATTEMPT_TIMEOUT_MS = 8_000
+  const val MAX_LOAD_RETRIES = 2
 
   data class Theme(
     val background: String,
@@ -162,6 +164,7 @@ internal object MonochromeChallenge {
           var progressEl = document.getElementById('progress');
           var retries = 0;
           var settled = false;
+          var interactive = false;
           var attemptTimer = null;
           var setStatus = function (text) {
             statusEl.textContent = text;
@@ -175,7 +178,8 @@ internal object MonochromeChallenge {
           var failAttempt = function () {
             if (settled) return;
             clearAttemptTimer();
-            if (retries < 2) {
+            interactive = false;
+            if (retries < $MAX_LOAD_RETRIES) {
               retries += 1;
               setStatus('The check did not load. Retrying…');
               frame.src = '$URL';
@@ -184,16 +188,20 @@ internal object MonochromeChallenge {
               progressEl.hidden = true;
               setStatus('The check could not load.');
               retryEl.hidden = false;
+              // The retry panel waits for the user; do not let the native load
+              // deadline close the dialog while they decide.
+              SonariumChallenge.onInteractive();
             }
           };
           var armAttemptTimer = function () {
             clearAttemptTimer();
             // Do not leave the progress bar spinning forever if the iframe
             // never reports a Turnstile state.
-            attemptTimer = setTimeout(failAttempt, 8000);
+            attemptTimer = setTimeout(failAttempt, $ATTEMPT_TIMEOUT_MS);
           };
           var startCheck = function () {
             clearAttemptTimer();
+            interactive = false;
             retryEl.hidden = true;
             progressEl.hidden = false;
             setStatus('Verifying you are human…');
@@ -206,11 +214,13 @@ internal object MonochromeChallenge {
             if (!data || data.type !== 'monochrome-challenge') return;
             if (settled) return;
             if (data.state === 'interactive') {
+              interactive = true;
               clearAttemptTimer();
               setStatus('Complete the check below to continue.');
+              SonariumChallenge.onInteractive();
             } else if (data.state === 'idle') {
               setStatus('Verifying you are human…');
-              armAttemptTimer();
+              if (!interactive) armAttemptTimer();
             } else if (data.state === 'done' && typeof data.token === 'string') {
               if (settled) return;
               settled = true;
@@ -227,6 +237,7 @@ internal object MonochromeChallenge {
           retryEl.addEventListener('click', function () {
             retries = 0;
             settled = false;
+            interactive = false;
             startCheck();
           });
           frame.addEventListener('load', function () {

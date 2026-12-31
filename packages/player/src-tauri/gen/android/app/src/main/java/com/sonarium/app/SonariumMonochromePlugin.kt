@@ -52,16 +52,26 @@ class MonochromeReportArgs {
 @TauriPlugin
 class SonariumMonochromePlugin(private val activity: Activity) : Plugin(activity) {
   // One thread keeps the challenge dialog and session refresh serialized.
-  private val executor =
+  private val streamExecutor =
     Executors.newSingleThreadExecutor(
       ThreadFactory { runnable ->
         Thread(runnable, "sonarium-monochrome").apply { isDaemon = true }
       }
     )
 
+  // Search and reporting never show the challenge dialog. Keep them off the
+  // stream executor so an active Cloudflare check does not queue candidate
+  // lookups behind the user and race the provider failover timeout.
+  private val queryExecutor =
+    Executors.newSingleThreadExecutor(
+      ThreadFactory { runnable ->
+        Thread(runnable, "sonarium-monochrome-query").apply { isDaemon = true }
+      }
+    )
+
   @Command
   fun ensureSession(invoke: Invoke) {
-    executor.execute {
+    streamExecutor.execute {
       try {
         invoke.resolveObject(MonochromeService.ensureSession(activity))
       } catch (error: Throwable) {
@@ -101,7 +111,7 @@ class SonariumMonochromePlugin(private val activity: Activity) : Plugin(activity
         return
       }
 
-    executor.execute {
+    queryExecutor.execute {
       try {
         val results = MonochromeService.search(args.query, args.maxResults)
         invoke.resolveObject(results)
@@ -122,7 +132,7 @@ class SonariumMonochromePlugin(private val activity: Activity) : Plugin(activity
         return
       }
 
-    executor.execute {
+    streamExecutor.execute {
       try {
         val info =
           MonochromeService.getStream(activity, args.trackId, args.url, args.exclude)
@@ -144,7 +154,7 @@ class SonariumMonochromePlugin(private val activity: Activity) : Plugin(activity
         return
       }
 
-    executor.execute {
+    queryExecutor.execute {
       try {
         val reported =
           MonochromeService.report(activity, args.trackId, args.source, args.ok)

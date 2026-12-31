@@ -41,6 +41,8 @@ export const PLUGIN_SHADOW_NAMES = [
   'prompt',
   'open',
   'print',
+  'FileReaderSync',
+  'Notification',
 ] as const;
 
 export type PluginShadowName = (typeof PLUGIN_SHADOW_NAMES)[number];
@@ -303,11 +305,264 @@ export const createPluginShadowValues = (
   });
 };
 
+const BLOCKED_IMPORT_FN = '__sonarium_plugin_blocked_import__';
+
+const isIdentStart = (ch: string | undefined): boolean =>
+  ch !== undefined && /[A-Za-z_$]/.test(ch);
+const isIdentPart = (ch: string | undefined): boolean =>
+  ch !== undefined && /[A-Za-z0-9_$]/.test(ch);
+
+const REGEX_PREFIX_CHARS = new Set([
+  '(',
+  '[',
+  '{',
+  '=',
+  ',',
+  ':',
+  ';',
+  '!',
+  '&',
+  '|',
+  '?',
+  '+',
+  '-',
+  '*',
+  '%',
+  '^',
+  '~',
+  '<',
+  '>',
+]);
+const REGEX_PREFIX_KEYWORDS = new Set([
+  'return',
+  'typeof',
+  'case',
+  'throw',
+  'delete',
+  'void',
+  'in',
+  'of',
+  'yield',
+  'await',
+  'else',
+  'do',
+]);
+
+/**
+ * Rewrite dynamic `import()`/`import.meta` in plugin source to a rejecting
+ * stub. The plugin wrapper runs inside a module realm, so an unguarded
+ * dynamic import could load an attacker blob:/data: module with raw access to
+ * the worker global. Most compiled plugins are also transformed to CommonJS
+ * require by the compiler; this is the runtime backstop for every source path.
+ */
+export const blockPluginDynamicImport = (code: string): string => {
+  let output = '';
+  let i = 0;
+  const length = code.length;
+  let previousToken = '';
+
+  const skipLineComment = () => {
+    output += code.slice(
+      i,
+      code.indexOf('\n', i) === -1 ? length : code.indexOf('\n', i),
+    );
+    i = code.indexOf('\n', i) === -1 ? length : code.indexOf('\n', i);
+  };
+  const skipBlockComment = () => {
+    const end = code.indexOf('*/', i + 2);
+    const stop = end === -1 ? length : end + 2;
+    output += code.slice(i, stop);
+    i = stop;
+  };
+  const copyString = (quote: string) => {
+    const start = i;
+    i += 1;
+    while (i < length) {
+      const ch = code[i];
+      if (ch === '\\') {
+        i += 2;
+        continue;
+      }
+      i += 1;
+      if (ch === quote) {
+        break;
+      }
+    }
+    output += code.slice(start, i);
+  };
+  const copyRegex = () => {
+    const start = i;
+    i += 1;
+    let inClass = false;
+    while (i < length) {
+      const ch = code[i];
+      if (ch === '\\') {
+        i += 2;
+        continue;
+      }
+      if (ch === '[') {
+        inClass = true;
+      } else if (ch === ']') {
+        inClass = false;
+      } else if (ch === '/' && !inClass) {
+        i += 1;
+        while (i < length && /[A-Za-z]/.test(code[i]!)) {
+          i += 1;
+        }
+        break;
+      }
+      i += 1;
+    }
+    output += code.slice(start, i);
+  };
+  const endsExpression = (): boolean => {
+    if (previousToken.length === 0) {
+      return false;
+    }
+    if (
+      REGEX_PREFIX_KEYWORDS.has(previousToken) ||
+      REGEX_PREFIX_CHARS.has(previousToken)
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const scan = (stopAtClosingBrace: boolean) => {
+    let braceDepth = 0;
+    while (i < length) {
+      const ch = code[i]!;
+      if (stopAtClosingBrace && ch === '}' && braceDepth === 0) {
+        return;
+      }
+      if (ch === '/' && code[i + 1] === '/') {
+        skipLineComment();
+        continue;
+      }
+      if (ch === '/' && code[i + 1] === '*') {
+        skipBlockComment();
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        copyString(ch);
+        previousToken = 'string';
+        continue;
+      }
+      if (ch === '`') {
+        output += '`';
+        i += 1;
+        while (i < length) {
+          const templateChar = code[i]!;
+          if (templateChar === '\\') {
+            output += code.slice(i, i + 2);
+            i += 2;
+            continue;
+          }
+          if (templateChar === '`') {
+            output += '`';
+            i += 1;
+            break;
+          }
+          if (templateChar === '$' && code[i + 1] === '{') {
+            output += '${';
+            i += 2;
+            previousToken = '';
+            scan(true);
+            if (code[i] === '}') {
+              output += '}';
+              i += 1;
+            }
+            continue;
+          }
+          output += templateChar;
+          i += 1;
+        }
+        previousToken = 'string';
+        continue;
+      }
+      if (
+        ch === '/' &&
+        !endsExpression() &&
+        code[i + 1] !== '=' &&
+        code[i + 1] !== '/'
+      ) {
+        copyRegex();
+        previousToken = 'regex';
+        continue;
+      }
+      if (ch === '{') {
+        braceDepth += 1;
+        output += ch;
+        i += 1;
+        previousToken = ch;
+        continue;
+      }
+      if (ch === '}') {
+        braceDepth -= 1;
+        output += ch;
+        i += 1;
+        previousToken = ch;
+        continue;
+      }
+      if (isIdentStart(ch)) {
+        const start = i;
+        i += 1;
+        while (i < length && isIdentPart(code[i])) {
+          i += 1;
+        }
+        const word = code.slice(start, i);
+        if (word === 'import' && previousToken !== '.') {
+          let lookahead = i;
+          while (lookahead < length) {
+            const next = code[lookahead]!;
+            if (/\s/.test(next)) {
+              lookahead += 1;
+              continue;
+            }
+            if (next === '/' && code[lookahead + 1] === '/') {
+              const newline = code.indexOf('\n', lookahead + 2);
+              lookahead = newline === -1 ? length : newline;
+              continue;
+            }
+            if (next === '/' && code[lookahead + 1] === '*') {
+              const end = code.indexOf('*/', lookahead + 2);
+              lookahead = end === -1 ? length : end + 2;
+              continue;
+            }
+            break;
+          }
+          if (code[lookahead] === '(' || code[lookahead] === '.') {
+            output += BLOCKED_IMPORT_FN;
+          } else {
+            output += word;
+          }
+        } else {
+          output += word;
+        }
+        previousToken = word;
+        continue;
+      }
+      if (/\s/.test(ch)) {
+        output += ch;
+        i += 1;
+        continue;
+      }
+      output += ch;
+      i += 1;
+      previousToken = ch;
+    }
+  };
+
+  scan(false);
+  return output;
+};
+
 export const wrapPluginSource = (code: string): string =>
-  `(function(module, exports, require, ${PLUGIN_SHADOW_NAMES.join(', ')}) {\n${code}\n;return module.exports;\n})`;
+  `(function(module, exports, require, ${PLUGIN_SHADOW_NAMES.join(', ')}) {\nconst ${BLOCKED_IMPORT_FN} = () => {\n  const error = new Error('plugin cannot use dynamic import');\n  error.name = 'PluginIsolationError';\n  error.code = 'plugin-isolation-blocked';\n  return Promise.reject(error);\n};\n${blockPluginDynamicImport(code)}\n;return module.exports;\n})`;
 
 export const buildPluginEsmSource = (code: string): string => `
 const __bootstrap = globalThis[${JSON.stringify(BOOTSTRAP_GLOBAL_KEY)}];
+try { delete globalThis[${JSON.stringify(BOOTSTRAP_GLOBAL_KEY)}]; } catch {}
 const __module = { exports: {} };
 const __result = (${wrapPluginSource(code)})(
   __module,
@@ -321,6 +576,7 @@ export default __result;
 export const buildPluginScriptSource = (code: string): string => `
 (function () {
   const __bootstrap = globalThis[${JSON.stringify(BOOTSTRAP_GLOBAL_KEY)}];
+  try { delete globalThis[${JSON.stringify(BOOTSTRAP_GLOBAL_KEY)}]; } catch {}
   const __module = { exports: {} };
   const __result = (${wrapPluginSource(code)})(
     __module,
@@ -398,33 +654,73 @@ export const LOCKDOWN_GLOBAL_NAMES = [
   'open',
   'print',
   'FileReader',
+  'FileReaderSync',
+  'Notification',
+  'self',
+  'top',
+  'parent',
+  'frames',
 ] as const;
+
+const defineBlocker = (
+  target: ScopeLike,
+  name: string,
+  what: string,
+): boolean => {
+  const blocker = createBlockedProxy(what);
+  try {
+    Object.defineProperty(target, name, {
+      value: blocker,
+      writable: false,
+      configurable: false,
+      enumerable: false,
+    });
+    return true;
+  } catch {
+    try {
+      target[name] = blocker;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+};
 
 /**
  * Permanently shadow privileged worker-global names with throwing proxies.
  * `configurable: false` prevents plugin code from deleting the shadow to reach
  * a prototype property underneath. The worker entry calls this after capturing
  * its private RPC transport and safe globals, and before importing any plugin.
+ *
+ * WebIDL primitives also live on the WorkerGlobalScope prototype chain, so the
+ * same names are shadowed on every prototype above the worker global. A plugin
+ * that gets the raw global (for example through a timer callback's `this`)
+ * cannot reach `Object.getPrototypeOf(globalThis).fetch`.
  */
 export const lockdownWorkerGlobals = (scope: ScopeLike): void => {
   for (const name of LOCKDOWN_GLOBAL_NAMES) {
-    const blocker = createBlockedProxy(`globalThis.${name}`);
-    try {
-      Object.defineProperty(scope, name, {
-        value: blocker,
-        writable: false,
-        configurable: false,
-        enumerable: false,
-      });
-    } catch {
-      try {
-        scope[name] = blocker;
-      } catch {
+    if (!defineBlocker(scope, name, `globalThis.${name}`)) {
+      if (CRITICAL_LOCKDOWN_NAMES.has(name)) {
+        throw new PluginIsolationError(`globalThis.${name}`);
+      }
+    }
+  }
+
+  const seen = new Set<object>();
+  let proto = Object.getPrototypeOf(scope) as ScopeLike | null;
+  while (proto && proto !== Object.prototype && !seen.has(proto)) {
+    seen.add(proto);
+    for (const name of LOCKDOWN_GLOBAL_NAMES) {
+      if (!Object.prototype.hasOwnProperty.call(proto, name)) {
+        continue;
+      }
+      if (!defineBlocker(proto, name, `globalThis.${name}`)) {
         if (CRITICAL_LOCKDOWN_NAMES.has(name)) {
           throw new PluginIsolationError(`globalThis.${name}`);
         }
       }
     }
+    proto = Object.getPrototypeOf(proto) as ScopeLike | null;
   }
 };
 

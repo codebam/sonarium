@@ -83,6 +83,7 @@ module.exports = {
         routes: [],
       })),
       probeApiWidget: () => attempt(() => pluginApi.Settings.registerWidget('escape', () => null)),
+      probeDynamicImport: () => attemptAsync(() => import('data:text/javascript,export default 1')),
       echo: (value) => value,
       probePlainJson: () => ({
         ok: true,

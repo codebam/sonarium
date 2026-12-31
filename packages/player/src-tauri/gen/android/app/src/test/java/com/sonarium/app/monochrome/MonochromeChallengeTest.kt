@@ -42,6 +42,7 @@ class MonochromeChallengeTest {
     assertTrue(html.contains("if (settled) return;"))
     assertTrue(html.contains("armAttemptTimer"))
     assertTrue(html.contains("setTimeout(failAttempt, 8000)"))
+    assertTrue(html.contains("SonariumChallenge.onInteractive"))
     assertTrue(html.contains("clearAttemptTimer"))
     assertFalse(html.contains("SonariumChallenge.onError"))
   }

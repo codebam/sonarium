@@ -19,6 +19,39 @@ const normalizeId = (source: SettingSource, id: string): string => {
   return `core.${id}`;
 };
 
+const RESTRICTED_GLOBAL_SETTING_PREFIXES = [
+  'core.privacy.',
+  'core.plugins.',
+  'core.integrations.',
+];
+
+const SECRET_SETTING_KEY =
+  /(secret|token|password|passphrase|credential|api[._-]?key|authorization|cookie)/i;
+
+/**
+ * Secrets, integration credentials and privacy switches are never exposed to
+ * plugins through Settings.getGlobal/setGlobal, even with the storage grant or
+ * the legacy full-access contract. A plugin must not be able to disable strict
+ * offline mode or read an API key just because it can read theme settings.
+ */
+export const isRestrictedPluginGlobalSetting = (id: string): boolean => {
+  if (
+    RESTRICTED_GLOBAL_SETTING_PREFIXES.some((prefix) => id.startsWith(prefix))
+  ) {
+    return true;
+  }
+  if (SECRET_SETTING_KEY.test(id)) {
+    return true;
+  }
+  const definition = useSettingsStore.getState().definitions[id];
+  if (!definition || definition.kind !== 'string') {
+    return false;
+  }
+  return (
+    definition.format === 'token' || definition.widget?.type === 'password'
+  );
+};
+
 const getGlobalSetting = async <T extends SettingValue = SettingValue>(
   id: string,
 ): Promise<T | undefined> => {
@@ -40,14 +73,32 @@ export const createPluginSettingsHost = (
   const pluginSource: SettingSource = { type: 'plugin', pluginId, pluginName };
 
   const requireGlobalAccess = (id: string): void => {
-    if (!capabilities) {
-      return;
+    if (capabilities) {
+      requireCapability(pluginId, capabilities, 'storage');
     }
-    requireCapability(pluginId, capabilities, 'storage');
     // getGlobal/setGlobal bypass namespace scoping, but a plugin still must
-    // not read or write another plugin's settings namespace.
+    // not read or write another plugin's settings namespace, app secrets,
+    // privacy switches or unrelated global keys.
     if (id.startsWith('plugin.') && !id.startsWith(`plugin.${pluginId}.`)) {
-      throw new PluginCapabilityError(pluginId, 'storage');
+      throw new PluginCapabilityError(
+        pluginId,
+        'storage',
+        `plugin ${pluginId} cannot access plugin setting ${id}`,
+      );
+    }
+    if (!id.startsWith('core.') && !id.startsWith(`plugin.${pluginId}.`)) {
+      throw new PluginCapabilityError(
+        pluginId,
+        'storage',
+        `plugin ${pluginId} cannot access global setting ${id}`,
+      );
+    }
+    if (isRestrictedPluginGlobalSetting(id)) {
+      throw new PluginCapabilityError(
+        pluginId,
+        'storage',
+        `plugin ${pluginId} cannot access restricted global setting ${id}`,
+      );
     }
   };
 

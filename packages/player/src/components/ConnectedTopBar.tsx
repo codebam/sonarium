@@ -16,6 +16,7 @@ import { haptic } from '../services/androidMediaBridge';
 import { useMobileEnhancementsStore } from '../services/mobileEnhancements';
 import { useLayoutStore } from '../stores/layoutStore';
 import { useQueueStore } from '../stores/queue/queueStore';
+import { blurActiveTextEntry } from '../utils/focus';
 import { ConnectedThemeController } from './ConnectedThemeController';
 import { JamQrCodeButton } from './JamQrCodeButton';
 import { SearchBox } from './SearchBox';
@@ -45,6 +46,9 @@ export const ConnectedTopBar: FC = () => {
   };
 
   const handleMobileBack = () => {
+    // The on-screen back arrow navigates immediately even if a text field is
+    // focused; only the system back gesture consumes the first press to blur.
+    blurActiveTextEntry();
     const backFn = (window as unknown as { __NUCLEAR_BACK__?: () => boolean })
       .__NUCLEAR_BACK__;
     if (backFn && backFn()) {

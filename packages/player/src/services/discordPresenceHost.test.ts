@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSettingsStore } from '../stores/settingsStore';
 import {
   createPluginDiscordPresenceHost,
+  DEFAULT_DISCORD_APPLICATION_ID,
   DISCORD_APPLICATION_ID_SETTING,
   getDiscordPresenceHostStatus,
+  isValidDiscordApplicationId,
   normalizeDiscordPresenceSnapshot,
   releaseDiscordPresenceOwner,
   resetDiscordPresenceHostForTests,
@@ -215,5 +217,120 @@ describe('discord presence host', () => {
     expect(invoke).toHaveBeenCalledWith(
       'plugin:sonarium-discord-presence|clear_activity',
     );
+  });
+
+  it('accepts only 17-20 digit unsigned snowflake application ids', () => {
+    expect(isValidDiscordApplicationId('12345678901234567')).toBe(true);
+    expect(isValidDiscordApplicationId('1038970224050962582')).toBe(true);
+    expect(isValidDiscordApplicationId('18446744073709551615')).toBe(true);
+    expect(isValidDiscordApplicationId('18446744073709551616')).toBe(false);
+    expect(isValidDiscordApplicationId('1234567890123456')).toBe(false);
+    expect(isValidDiscordApplicationId('123')).toBe(false);
+    expect(isValidDiscordApplicationId('99999999999999999999')).toBe(false);
+    expect(isValidDiscordApplicationId('103897022405096258a')).toBe(false);
+  });
+
+  it('falls back to the default application id when the setting is invalid', async () => {
+    useSettingsStore.setState({
+      definitions: {},
+      values: {
+        [DISCORD_APPLICATION_ID_SETTING]: '99999999999999999999',
+      },
+      loaded: true,
+    });
+    invoke.mockImplementation(async (command: string) => {
+      if (command === 'plugin:sonarium-discord-presence|get_status') {
+        return availableStatus;
+      }
+      throw new Error('should not be called');
+    });
+
+    const status = await getDiscordPresenceHostStatus();
+    expect(status.applicationId).toBe(DEFAULT_DISCORD_APPLICATION_ID);
+    expect(invoke).toHaveBeenCalledWith(
+      'plugin:sonarium-discord-presence|get_status',
+      { applicationId: DEFAULT_DISCORD_APPLICATION_ID },
+    );
+  });
+
+  it('passes through installed state and native application id', async () => {
+    invoke.mockResolvedValue({
+      available: true,
+      installed: false,
+      connected: false,
+      signedIn: false,
+      endpoint: 'android-binder-rpc',
+      applicationId: '1038970224050962582',
+      reason: 'Official Discord app (com.discord) is not installed',
+      lastError: 'Official Discord app (com.discord) is not installed',
+    });
+
+    await expect(getDiscordPresenceHostStatus()).resolves.toMatchObject({
+      available: true,
+      installed: false,
+      connected: false,
+      signedIn: false,
+      endpoint: 'android-binder-rpc',
+      applicationId: '1038970224050962582',
+      reason: 'Official Discord app (com.discord) is not installed',
+      lastError: 'Official Discord app (com.discord) is not installed',
+    });
+  });
+
+  it('surfaces string and malformed native status failures', async () => {
+    invoke.mockRejectedValueOnce(
+      'plugin sonarium-discord-presence is not allowed by the ACL',
+    );
+    await expect(getDiscordPresenceHostStatus()).resolves.toMatchObject({
+      available: false,
+      reason: 'plugin sonarium-discord-presence is not allowed by the ACL',
+    });
+
+    invoke.mockResolvedValueOnce(null);
+    await expect(getDiscordPresenceHostStatus()).resolves.toMatchObject({
+      available: false,
+      reason: 'Discord Rich Presence returned an invalid status',
+    });
+  });
+
+  it('clears a stale local error once the native status is connected', async () => {
+    invoke.mockImplementation(async (command: string) => {
+      if (command === 'plugin:sonarium-discord-presence|get_status') {
+        return availableStatus;
+      }
+      throw 'official Discord app is not installed';
+    });
+
+    const host = createPluginDiscordPresenceHost('plugin.one');
+    await expect(
+      host.setNowPlaying({ title: 'Song', artist: 'Artist', isPlaying: true }),
+    ).rejects.toMatchObject({
+      code: 'discord-presence-failed',
+      message: 'official Discord app is not installed',
+    });
+
+    invoke.mockImplementation(async (command: string) => {
+      if (command === 'plugin:sonarium-discord-presence|get_status') {
+        return {
+          ...availableStatus,
+          connected: true,
+          signedIn: true,
+        };
+      }
+      throw new Error('should not be called');
+    });
+    const status = await getDiscordPresenceHostStatus();
+    expect(status.lastError).toBeUndefined();
+    expect(status.reason).toBeUndefined();
+  });
+
+  it('truncates text without splitting surrogate pairs', () => {
+    const activity = normalizeDiscordPresenceSnapshot({
+      title: '🎵'.repeat(130),
+      artist: 'Artist',
+      isPlaying: true,
+    });
+    expect(Array.from(activity.title)).toHaveLength(128);
+    expect(activity.title).toBe('🎵'.repeat(128));
   });
 });

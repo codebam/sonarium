@@ -77,13 +77,32 @@ const storeMediaLyrics = (itemId: string, lyrics: MediaLyrics) => {
   }
 };
 
+type MediaSessionQueue = {
+  items: { id: string }[];
+  currentIndex: number;
+  playOrder: string[];
+  playCursor: number;
+};
+
+const shuffleCursorFor = (
+  queue: MediaSessionQueue,
+  currentItemId: string,
+  shuffleEnabled: boolean,
+): number | null => {
+  if (
+    !shuffleEnabled ||
+    queue.playOrder.length !== queue.items.length ||
+    queue.playCursor < 0 ||
+    queue.playCursor >= queue.playOrder.length ||
+    queue.playOrder[queue.playCursor] !== currentItemId
+  ) {
+    return null;
+  }
+  return queue.playCursor;
+};
+
 export const mediaSessionHasNext = (
-  queue: {
-    items: { id: string }[];
-    currentIndex: number;
-    playOrder: string[];
-    playCursor: number;
-  },
+  queue: MediaSessionQueue,
   currentItemId: string,
   repeatMode: RepeatMode,
   shuffleEnabled: boolean,
@@ -91,16 +110,27 @@ export const mediaSessionHasNext = (
   if (repeatMode === 'all') {
     return true;
   }
-  const shuffled =
-    shuffleEnabled &&
-    queue.playOrder.length === queue.items.length &&
-    queue.playCursor >= 0 &&
-    queue.playCursor < queue.playOrder.length &&
-    queue.playOrder[queue.playCursor] === currentItemId;
-  if (shuffled) {
-    return queue.playCursor < queue.playOrder.length - 1;
+  const cursor = shuffleCursorFor(queue, currentItemId, shuffleEnabled);
+  if (cursor !== null) {
+    return cursor < queue.playOrder.length - 1;
   }
   return queue.currentIndex < queue.items.length - 1;
+};
+
+export const mediaSessionHasPrevious = (
+  queue: MediaSessionQueue,
+  currentItemId: string,
+  repeatMode: RepeatMode,
+  shuffleEnabled: boolean,
+): boolean => {
+  if (repeatMode === 'all') {
+    return true;
+  }
+  const cursor = shuffleCursorFor(queue, currentItemId, shuffleEnabled);
+  if (cursor !== null) {
+    return cursor > 0;
+  }
+  return queue.currentIndex > 0;
 };
 
 export const initAndroidMediaBridge = () => {
@@ -125,15 +155,24 @@ export const initAndroidMediaBridge = () => {
       case 'next':
         queue.goToNext();
         break;
-      case 'previous':
+      case 'previous': {
         // Behave like every other player: restart the track if we're past 3s.
-        if (useSoundStore.getState().seek > 3) {
+        const seek = useSoundStore.getState().seek;
+        if (Number.isFinite(seek) && seek > 3) {
           useSoundStore.getState().seekTo(0);
         } else {
           queue.goToPrevious();
         }
         break;
+      }
       case 'seek':
+        if (
+          typeof positionMs !== 'number' ||
+          !Number.isFinite(positionMs) ||
+          positionMs < 0
+        ) {
+          break;
+        }
         useSoundStore.getState().seekTo(positionMs / 1000);
         break;
     }
@@ -142,7 +181,17 @@ export const initAndroidMediaBridge = () => {
   let last: Snapshot | undefined;
   let lastSeekSec = 0;
   let lastPushAt = 0;
+  let lastSeekVersion = useSoundStore.getState().seekVersion;
   let emptyStopTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const activeItemId = (): string | undefined => {
+    const queue = useQueueStore.getState();
+    const srcItemId = useSoundStore.getState().srcItemId;
+    const audible = srcItemId
+      ? queue.items.find((entry) => entry.id === srcItemId)
+      : undefined;
+    return (audible ?? queue.getCurrentItem())?.id;
+  };
 
   const pushLyrics = (itemId: string) => {
     const native = bridge();
@@ -221,27 +270,41 @@ export const initAndroidMediaBridge = () => {
       resetLyricsOffsetMs();
     }
 
+    const durationSeconds =
+      Number.isFinite(sound.duration) && sound.duration > 0
+        ? sound.duration
+        : Number.isFinite(item.track.durationMs)
+          ? (item.track.durationMs ?? 0) / 1000
+          : 0;
+    const seekSeconds = Number.isFinite(sound.seek)
+      ? Math.max(0, sound.seek)
+      : 0;
+    const repeatMode = playbackSettings.repeatMode;
+    const shuffleEnabled = playbackSettings.shuffleEnabled;
     const snapshot: Snapshot = {
       itemId: item.id,
       isPlaying: sound.status === 'playing',
-      hasPrevious: true,
-      hasNext: mediaSessionHasNext(
+      hasPrevious: mediaSessionHasPrevious(
         queue,
         item.id,
-        playbackSettings.repeatMode,
-        playbackSettings.shuffleEnabled,
+        repeatMode,
+        shuffleEnabled,
       ),
-      durationMs: Math.round(
-        (sound.duration || (item.track.durationMs ?? 0) / 1000) * 1000,
-      ),
+      hasNext: mediaSessionHasNext(queue, item.id, repeatMode, shuffleEnabled),
+      durationMs: Math.max(0, Math.round(durationSeconds * 1000)),
       artworkUrl: artworkFor(item.track),
     };
 
-    // Detect user seeks: position jumped relative to wall-clock extrapolation.
+    // Detect user seeks: an explicit seek command or a position jump relative
+    // to wall-clock extrapolation. While paused there are no position ticks,
+    // so any real move is a seek and must reach the session even if small.
     const now = Date.now();
     const expected =
       lastSeekSec + (last?.isPlaying ? (now - lastPushAt) / 1000 : 0);
-    const seeked = Math.abs(sound.seek - expected) > 2.5;
+    const seekTolerance = last?.isPlaying ? 2.5 : 0.25;
+    const seeked =
+      sound.seekVersion !== lastSeekVersion ||
+      Math.abs(seekSeconds - expected) > seekTolerance;
 
     const changed =
       force ||
@@ -249,11 +312,13 @@ export const initAndroidMediaBridge = () => {
       seeked ||
       last.itemId !== snapshot.itemId ||
       last.isPlaying !== snapshot.isPlaying ||
+      last.hasPrevious !== snapshot.hasPrevious ||
       last.hasNext !== snapshot.hasNext ||
       last.artworkUrl !== snapshot.artworkUrl ||
       Math.abs(last.durationMs - snapshot.durationMs) > 1000;
 
-    lastSeekSec = sound.seek;
+    lastSeekSec = seekSeconds;
+    lastSeekVersion = sound.seekVersion;
     lastPushAt = now;
     if (!changed) {
       return;
@@ -269,7 +334,7 @@ export const initAndroidMediaBridge = () => {
         track.album?.title ?? '',
         snapshot.artworkUrl,
         snapshot.isPlaying,
-        Math.max(0, Math.round(sound.seek * 1000)),
+        Math.round(seekSeconds * 1000),
         snapshot.durationMs,
         snapshot.hasPrevious,
         snapshot.hasNext,
@@ -287,9 +352,9 @@ export const initAndroidMediaBridge = () => {
   useQueueStore.subscribe(() => push());
   useSoundStore.subscribe(() => push());
   onLyricsOffsetChange(() => {
-    const current = useQueueStore.getState().getCurrentItem();
-    if (current) {
-      pushLyrics(current.id);
+    const itemId = activeItemId();
+    if (itemId) {
+      pushLyrics(itemId);
     }
   });
   push(true);

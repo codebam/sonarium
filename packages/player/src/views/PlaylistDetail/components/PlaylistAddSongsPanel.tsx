@@ -119,6 +119,7 @@ export const PlaylistAddSongsPanel: FC<PlaylistAddSongsPanelProps> = ({
   const [searchError, setSearchError] = useState(false);
   const [addingKeys, setAddingKeys] = useState<Record<string, boolean>>({});
   const requestSeqRef = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     requestSeqRef.current += 1;
@@ -421,6 +422,7 @@ export const PlaylistAddSongsPanel: FC<PlaylistAddSongsPanelProps> = ({
           <div className="relative min-w-0 flex-1">
             <SearchIcon className="text-muted-foreground pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2" />
             <Input
+              ref={searchInputRef}
               size="sm"
               tone="secondary"
               value={query}
@@ -432,7 +434,10 @@ export const PlaylistAddSongsPanel: FC<PlaylistAddSongsPanelProps> = ({
             {query.length > 0 && (
               <button
                 type="button"
-                onClick={() => setQuery('')}
+                onClick={() => {
+                  setQuery('');
+                  searchInputRef.current?.focus();
+                }}
                 className="text-muted-foreground hover:text-foreground absolute end-2 top-1/2 -translate-y-1/2 cursor-pointer"
                 aria-label="Clear search"
               >

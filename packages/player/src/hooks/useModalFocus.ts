@@ -1,4 +1,6 @@
-import { RefObject, useEffect } from 'react';
+import { RefObject, useEffect, useRef } from 'react';
+
+import { getTopmostDialog, isTopmostDialog } from '../services/dialogFocus';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -13,9 +15,11 @@ const focusableIn = (container: HTMLElement): HTMLElement[] =>
   Array.from(
     container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
   ).filter((element) => {
+    if (element.closest('[hidden], [inert], [aria-hidden="true"]')) {
+      return false;
+    }
     const style = window.getComputedStyle(element);
     return (
-      element.getAttribute('aria-hidden') !== 'true' &&
       element.tabIndex >= 0 &&
       style.display !== 'none' &&
       style.visibility !== 'hidden'
@@ -24,13 +28,19 @@ const focusableIn = (container: HTMLElement): HTMLElement[] =>
 
 /**
  * Moves focus into a custom mobile sheet while it is open, keeps Tab inside,
- * and restores the previous focus on close. Desktop modals use Headless UI's
- * Dialog focus management; the mobile bottom sheets are hand-built.
+ * closes it on Escape, and restores the previous focus on close. Desktop
+ * modals use Headless UI's Dialog focus management; the mobile bottom sheets
+ * and the stream picker are hand-built. Only the topmost dialog handles keys
+ * so nested sheets do not fight over focus or close together.
  */
 export const useModalFocus = (
   open: boolean,
   containerRef: RefObject<HTMLElement | null>,
+  onClose?: () => void,
 ): void => {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) {
       return;
@@ -43,22 +53,38 @@ export const useModalFocus = (
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    container.focus({ preventScroll: true });
+    const focusContainer = () => container.focus({ preventScroll: true });
+    focusContainer();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopmostDialog(container)) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (event.defaultPrevented || !onCloseRef.current) {
+          return;
+        }
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
       if (event.key !== 'Tab') {
         return;
       }
       const focusable = focusableIn(container);
       if (focusable.length === 0) {
         event.preventDefault();
-        container.focus({ preventScroll: true });
+        focusContainer();
         return;
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;
-      if (event.shiftKey && (active === first || active === container)) {
+      const activeInside = active instanceof Node && container.contains(active);
+      if (!activeInside) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && (active === first || active === container)) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && active === last) {
@@ -67,10 +93,27 @@ export const useModalFocus = (
       }
     };
 
+    const onFocusIn = (event: FocusEvent) => {
+      if (!isTopmostDialog(container)) {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof Node && container.contains(target)) {
+        return;
+      }
+      focusContainer();
+    };
+
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('focusin', onFocusIn);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      if (previouslyFocused?.isConnected) {
+      document.removeEventListener('focusin', onFocusIn);
+      if (!previouslyFocused?.isConnected) {
+        return;
+      }
+      const topmost = getTopmostDialog();
+      if (!topmost || topmost.contains(previouslyFocused)) {
         previouslyFocused.focus({ preventScroll: true });
       }
     };

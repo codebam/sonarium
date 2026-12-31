@@ -9,15 +9,17 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useSoundStore } from '../../stores/soundStore';
 import { createQueueItem } from '../../test/fixtures/queue';
 import { resetInMemoryTauriStore } from '../../test/utils/inMemoryTauriStore';
+import { monochromeHost } from '../monochromeHost';
+import {
+  clearMonochromeProviderCaches,
+  registerBuiltInMonochromeProvider,
+} from '../monochromeProvider';
 import { playbackManager } from '../playback';
 import { providersHost } from '../providersHost';
 import { clearStreamingHostCaches, streamingHost } from '../streamingHost';
 import { resetStreamServerInfoForTests } from '../streamServer';
 import { clearAllOfflineBypass } from './offlineBypass';
-import {
-  PRIMARY_PROVIDER_TIMEOUT_MS,
-  streamResolution,
-} from './streamResolution';
+import { streamResolution } from './streamResolution';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn().mockResolvedValue(9100),
@@ -58,6 +60,7 @@ describe('StreamResolution', () => {
     resetInMemoryTauriStore();
     providersHost.clear();
     clearStreamingHostCaches();
+    clearMonochromeProviderCaches();
     resetStreamServerInfoForTests();
     clearAllOfflineBypass();
     useDownloadStore.setState({ items: {}, downloadingKeys: {} });
@@ -295,21 +298,30 @@ describe('StreamResolution', () => {
     expect(useSoundStore.getState().src?.url).toContain('/stream/');
   });
 
-  it('falls back to other providers when the active provider search stalls', async () => {
+  it('waits for an active Monochrome search instead of falling back to YouTube', async () => {
     vi.useFakeTimers();
     try {
-      const item = putSingleItem(createQueueItem('Stalled Provider Song'));
+      const item = putSingleItem(createQueueItem('Slow Search Song'));
       useSoundStore.setState({ seek: 42 });
-      const stalledSearch = vi.fn(
-        () => new Promise<StreamCandidate[]>(() => {}),
+      let resolveSearch: ((candidates: StreamCandidate[]) => void) | undefined;
+      const slowSearch = vi.fn(
+        () =>
+          new Promise<StreamCandidate[]>((resolve) => {
+            resolveSearch = resolve;
+          }),
       );
       providersHost.register({
         id: 'sonarium-monochrome',
         kind: 'streaming',
         name: 'Monochrome',
-        searchForTrack: stalledSearch,
-        getStreamUrl: vi.fn(),
+        searchForTrack: slowSearch,
+        getStreamUrl: vi.fn(async (candidateId: string) => ({
+          url: `https://cdn.example/${candidateId}.flac`,
+          protocol: 'https' as const,
+          source: { provider: 'sonarium-monochrome', id: candidateId },
+        })),
       });
+      providersHost.setActive('streaming', 'sonarium-monochrome');
       const fallbackSearch = vi.fn(async (_artist, title: string) => [
         candidate('fallback-1', 'youtube', title),
       ]);
@@ -318,11 +330,7 @@ describe('StreamResolution', () => {
         kind: 'streaming',
         name: 'YouTube',
         searchForTrack: fallbackSearch,
-        getStreamUrl: vi.fn(async (candidateId: string) => ({
-          url: `https://cdn.example/${candidateId}.mp3`,
-          protocol: 'https' as const,
-          source: { provider: 'youtube', id: candidateId },
-        })),
+        getStreamUrl: vi.fn(),
       });
 
       const pending = streamResolution.resolve(item, {
@@ -330,17 +338,224 @@ describe('StreamResolution', () => {
         startPositionSeconds: 42,
       });
       await vi.advanceTimersByTimeAsync(0);
-      expect(stalledSearch).toHaveBeenCalledTimes(1);
-      expect(fallbackSearch).not.toHaveBeenCalled();
+      expect(slowSearch).toHaveBeenCalledTimes(1);
 
-      await vi.advanceTimersByTimeAsync(PRIMARY_PROVIDER_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fallbackSearch).not.toHaveBeenCalled();
+      expect(useQueueStore.getState().getItemById(item.id)?.status).toBe(
+        'loading',
+      );
+
+      resolveSearch?.([
+        candidate('mono-1', 'sonarium-monochrome', 'Slow Search Song'),
+      ]);
+      await vi.advanceTimersByTimeAsync(0);
       await pending;
 
-      expect(fallbackSearch).toHaveBeenCalled();
+      expect(fallbackSearch).not.toHaveBeenCalled();
       expect(useQueueStore.getState().getItemById(item.id)?.status).toBe(
         'success',
       );
+      expect(
+        useQueueStore.getState().getItemById(item.id)?.track
+          .streamCandidates?.[0]?.source?.provider,
+      ).toBe('sonarium-monochrome');
       expect(useSoundStore.getState().src?.startPositionSeconds).toBe(42);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails on an active Monochrome search timeout without falling back to YouTube', async () => {
+    const item = putSingleItem(createQueueItem('Timed Out Search Song'));
+    registerBuiltInMonochromeProvider();
+    providersHost.setActive('streaming', 'sonarium-monochrome');
+    vi.spyOn(monochromeHost, 'search').mockRejectedValue(
+      new Error('Monochrome search timed out'),
+    );
+    const youtubeSearch = vi.fn(async (_artist: string, title: string) => [
+      candidate('youtube-1', 'youtube', title),
+    ]);
+    providersHost.register({
+      id: 'youtube',
+      kind: 'streaming',
+      name: 'YouTube',
+      searchForTrack: youtubeSearch,
+      getStreamUrl: vi.fn(),
+    });
+
+    await streamResolution.resolve(item, { autoPlay: true });
+
+    expect(youtubeSearch).not.toHaveBeenCalled();
+    const current = useQueueStore.getState().getItemById(item.id);
+    expect(current?.status).toBe('error');
+    expect(current?.error).toBe('streaming:errors.noCandidatesFound');
+    expect(useSoundStore.getState().src).toBeNull();
+  });
+
+  it('falls back to another provider when Monochrome returns no candidates', async () => {
+    const item = putSingleItem(createQueueItem('No Match Song'));
+    registerBuiltInMonochromeProvider();
+    providersHost.setActive('streaming', 'sonarium-monochrome');
+    vi.spyOn(monochromeHost, 'search').mockResolvedValue([]);
+    const youtubeSearch = vi.fn(async (_artist: string, title: string) => [
+      candidate('youtube-1', 'youtube', title),
+    ]);
+    providersHost.register({
+      id: 'youtube',
+      kind: 'streaming',
+      name: 'YouTube',
+      searchForTrack: youtubeSearch,
+      getStreamUrl: vi.fn(async (candidateId: string) => ({
+        url: `https://cdn.example/${candidateId}.mp3`,
+        protocol: 'https' as const,
+        source: { provider: 'youtube', id: candidateId },
+      })),
+    });
+
+    await streamResolution.resolve(item, { autoPlay: true });
+
+    expect(youtubeSearch).toHaveBeenCalledTimes(1);
+    const current = useQueueStore.getState().getItemById(item.id);
+    expect(current?.status).toBe('success');
+    expect(current?.track.streamCandidates?.[0]?.source?.provider).toBe(
+      'youtube',
+    );
+  });
+
+  it('keeps a Monochrome playback check failure on Monochrome instead of falling back to YouTube', async () => {
+    const item = putSingleItem(createQueueItem('Challenge Song'));
+    registerBuiltInMonochromeProvider();
+    providersHost.setActive('streaming', 'sonarium-monochrome');
+    const search = vi.spyOn(monochromeHost, 'search').mockResolvedValue([
+      {
+        id: '11111111111111111',
+        title: 'Challenge Song',
+        duration: null,
+        thumbnail: null,
+        channel: 'Test Artist',
+      },
+      {
+        id: '22222222222222222',
+        title: 'Challenge Song',
+        duration: null,
+        thumbnail: null,
+        channel: 'Test Artist',
+      },
+    ]);
+    const getStream = vi
+      .spyOn(monochromeHost, 'getStream')
+      .mockRejectedValue(new Error('Monochrome playback check was cancelled'));
+    const youtubeSearch = vi.fn(async (_artist: string, title: string) => [
+      candidate('youtube-1', 'youtube', title),
+    ]);
+    providersHost.register({
+      id: 'youtube',
+      kind: 'streaming',
+      name: 'YouTube',
+      searchForTrack: youtubeSearch,
+      getStreamUrl: vi.fn(),
+    });
+
+    await streamResolution.resolve(item, { autoPlay: true });
+
+    expect(search).toHaveBeenCalledTimes(1);
+    // One challenge failure must stop candidate iteration so a second
+    // candidate does not reopen another dialog.
+    expect(getStream).toHaveBeenCalledTimes(1);
+    expect(youtubeSearch).not.toHaveBeenCalled();
+    const current = useQueueStore.getState().getItemById(item.id);
+    expect(current?.status).toBe('error');
+    expect(current?.error).toBe('streaming:errors.allCandidatesFailed');
+    expect(useSoundStore.getState().src).toBeNull();
+  });
+
+  it('does not race a pending Monochrome playback check with the provider timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const item = putSingleItem(createQueueItem('Slow Challenge Song'));
+      registerBuiltInMonochromeProvider();
+      providersHost.setActive('streaming', 'sonarium-monochrome');
+      let rejectChallenge: ((error: Error) => void) | undefined;
+      const pendingChallenge = new Promise<never>((_resolve, reject) => {
+        rejectChallenge = reject;
+      });
+      const streamInfo = {
+        stream_url: 'https://apiv2.monochrome.st/flac',
+        duration: null,
+        title: null,
+        container: 'flac',
+        codec: 'flac',
+        album: null,
+        artists: [],
+        album_artists: [],
+        upload_date: null,
+        source: 'qobuz',
+      };
+      const getStream = vi
+        .spyOn(monochromeHost, 'getStream')
+        .mockReturnValueOnce(pendingChallenge)
+        .mockResolvedValueOnce(streamInfo);
+      let resolveSearch:
+        | ((results: Awaited<ReturnType<typeof monochromeHost.search>>) => void)
+        | undefined;
+      const search = vi.spyOn(monochromeHost, 'search').mockImplementation(
+        () =>
+          new Promise<Awaited<ReturnType<typeof monochromeHost.search>>>(
+            (resolve) => {
+              resolveSearch = resolve;
+            },
+          ),
+      );
+      const youtubeSearch = vi.fn(async (_artist: string, title: string) => [
+        candidate('youtube-1', 'youtube', title),
+      ]);
+      providersHost.register({
+        id: 'youtube',
+        kind: 'streaming',
+        name: 'YouTube',
+        searchForTrack: youtubeSearch,
+        getStreamUrl: vi.fn(),
+      });
+
+      const monochrome = providersHost.get(
+        'sonarium-monochrome',
+        'streaming',
+      ) as { getStreamUrl: (id: string) => Promise<unknown> };
+      const abandoned = monochrome
+        .getStreamUrl('11111111111111111')
+        .catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getStream).toHaveBeenCalledTimes(1);
+
+      const resolving = streamResolution.resolve(item, { autoPlay: true });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(youtubeSearch).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(youtubeSearch).not.toHaveBeenCalled();
+
+      resolveSearch?.([
+        {
+          id: '22222222222222222',
+          title: 'Slow Challenge Song',
+          duration: null,
+          thumbnail: null,
+          channel: 'Test Artist',
+        },
+      ]);
+      await vi.advanceTimersByTimeAsync(0);
+      await resolving;
+
+      expect(youtubeSearch).not.toHaveBeenCalled();
+      expect(getStream).toHaveBeenCalledTimes(2);
+      const current = useQueueStore.getState().getItemById(item.id);
+      expect(current?.status).toBe('success');
+      expect(current?.error).toBeUndefined();
+
+      rejectChallenge?.(new Error('Monochrome playback check was cancelled'));
+      await abandoned;
     } finally {
       vi.useRealTimers();
     }

@@ -48,6 +48,7 @@ import { GlobalShortcuts } from '../shortcuts';
 import { useLayoutStore } from '../stores/layoutStore';
 import { useSettingsModalStore } from '../stores/settingsModalStore';
 import { useStartupStore } from '../stores/startupStore';
+import { blurActiveTextEntry } from '../utils/focus';
 
 const RootComponent = () => {
   const { t } = useTranslation('navigation');
@@ -106,6 +107,11 @@ const RootComponent = () => {
 
   useEffect(() => {
     const handleBack = (): boolean => {
+      // Android back hides the soft keyboard before navigating away or
+      // closing the screen behind a focused field.
+      if (blurActiveTextEntry()) {
+        return true;
+      }
       const mobileState = useMobileEnhancementsStore.getState();
       // Topmost overlays first: the multi-source stream switcher sits above
       // everything (z-60), then the full-screen sheets (z-50).

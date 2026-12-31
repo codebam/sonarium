@@ -32,8 +32,10 @@ type NativeDiscordPresenceActivity = {
 
 type NativeDiscordPresenceStatus = {
   available: boolean;
+  installed?: boolean;
   reason?: string;
   endpoint?: string;
+  applicationId?: string;
   connected?: boolean;
   signedIn?: boolean;
   lastError?: string;
@@ -53,11 +55,38 @@ const MAX_TEXT_LENGTH = 128;
 const MAX_BUTTON_LABEL_LENGTH = 32;
 const MAX_BUTTON_URL_LENGTH = 512;
 const MAX_BUTTONS = 2;
-const APPLICATION_ID_PATTERN = /^\d{1,24}$/;
+const APPLICATION_ID_PATTERN = /^\d{17,20}$/;
+const MAX_UINT64_TEXT = '18446744073709551615';
 const MAX_CLOCK_SKEW_SECONDS = 60;
 
 let ownerPluginId: string | null = null;
 let lastError: string | undefined;
+
+const errorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  if (typeof error === 'string' && error.trim()) {
+    return error.trim();
+  }
+  if (error && typeof error === 'object') {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) {
+      return message.trim();
+    }
+  }
+  return fallback;
+};
+
+const sliceCodePoints = (value: string, maxLength: number): string =>
+  Array.from(value).slice(0, maxLength).join('');
+
+export const isValidDiscordApplicationId = (value: string): boolean => {
+  if (!APPLICATION_ID_PATTERN.test(value)) {
+    return false;
+  }
+  return value.length < 20 || value <= MAX_UINT64_TEXT;
+};
 
 const normalizeRequiredText = (value: unknown, field: string): string => {
   if (typeof value !== 'string') {
@@ -73,7 +102,7 @@ const normalizeRequiredText = (value: unknown, field: string): string => {
       `${field} must not be empty`,
     );
   }
-  return trimmed.slice(0, MAX_TEXT_LENGTH);
+  return sliceCodePoints(trimmed, MAX_TEXT_LENGTH);
 };
 
 const normalizeOptionalText = (
@@ -91,7 +120,7 @@ const normalizeOptionalText = (
     );
   }
   const trimmed = value.trim();
-  return trimmed ? trimmed.slice(0, maxLength) : undefined;
+  return trimmed ? sliceCodePoints(trimmed, maxLength) : undefined;
 };
 
 const normalizeHttpUrl = (
@@ -254,7 +283,7 @@ export const normalizeDiscordPresenceSnapshot = (
   if (stats) {
     stateParts.push(stats);
   }
-  const state = stateParts.join(' · ').slice(0, MAX_TEXT_LENGTH);
+  const state = sliceCodePoints(stateParts.join(' · '), MAX_TEXT_LENGTH);
 
   let startTimestamp: number | undefined;
   let endTimestamp: number | undefined;
@@ -287,11 +316,11 @@ export const normalizeDiscordPresenceSnapshot = (
 
 const resolveApplicationId = (): string => {
   const configured = getSetting(DISCORD_APPLICATION_ID_SETTING);
-  if (
-    typeof configured === 'string' &&
-    APPLICATION_ID_PATTERN.test(configured.trim())
-  ) {
-    return configured.trim();
+  if (typeof configured === 'string') {
+    const trimmed = configured.trim();
+    if (isValidDiscordApplicationId(trimmed)) {
+      return trimmed;
+    }
   }
   return DEFAULT_DISCORD_APPLICATION_ID;
 };
@@ -306,18 +335,43 @@ const presenceInvoke = <T>(
     ? invoke<T>(`plugin:${DISCORD_PRESENCE_PLUGIN}|${command}`)
     : invoke<T>(`plugin:${DISCORD_PRESENCE_PLUGIN}|${command}`, args);
 
+const parseNativeStatus = (raw: unknown): NativeDiscordPresenceStatus => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {
+      available: false,
+      reason: 'Discord Rich Presence returned an invalid status',
+    };
+  }
+  const record = raw as Record<string, unknown>;
+  const readText = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  const readBoolean = (value: unknown): boolean | undefined =>
+    typeof value === 'boolean' ? value : undefined;
+  return {
+    available: record.available === true,
+    installed: readBoolean(record.installed),
+    reason: readText(record.reason),
+    endpoint: readText(record.endpoint),
+    applicationId: readText(record.applicationId),
+    connected: readBoolean(record.connected),
+    signedIn: readBoolean(record.signedIn),
+    lastError: readText(record.lastError),
+  };
+};
+
 const nativeStatus = async (): Promise<NativeDiscordPresenceStatus> => {
   try {
-    return await presenceInvoke<NativeDiscordPresenceStatus>('get_status', {
+    const status = await presenceInvoke<unknown>('get_status', {
       applicationId: resolveApplicationId(),
     });
+    return parseNativeStatus(status);
   } catch (error) {
     return {
       available: false,
-      reason:
-        error instanceof Error
-          ? error.message
-          : 'Discord Rich Presence is not available in this build',
+      reason: errorMessage(
+        error,
+        'Discord Rich Presence is not available in this build',
+      ),
     };
   }
 };
@@ -325,16 +379,22 @@ const nativeStatus = async (): Promise<NativeDiscordPresenceStatus> => {
 export const getDiscordPresenceHostStatus =
   async (): Promise<DiscordPresenceStatus> => {
     const status = await nativeStatus();
+    const connected = status.connected === true;
+    if (status.available && connected && !status.lastError) {
+      lastError = undefined;
+    }
+    const fallbackError = connected ? undefined : lastError;
     return {
       available: Boolean(status.available),
-      reason: status.reason ?? lastError,
+      installed: status.installed,
+      reason: status.reason ?? fallbackError,
       endpoint: status.endpoint,
-      applicationId: resolveApplicationId(),
+      applicationId: status.applicationId ?? resolveApplicationId(),
       connected: status.connected,
       signedIn: status.signedIn,
       enabled: true,
       ownerPluginId,
-      lastError: status.lastError ?? lastError,
+      lastError: status.lastError ?? fallbackError,
     };
   };
 
@@ -368,8 +428,7 @@ export const createPluginDiscordPresenceHost = (
       assertOwnerOrClaim(pluginId);
       lastError = undefined;
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : String(error ?? 'unknown');
+      const message = errorMessage(error, 'unknown');
       lastError = message;
       throw new DiscordPresenceHostError('discord-presence-failed', message);
     }
@@ -386,8 +445,7 @@ export const createPluginDiscordPresenceHost = (
       }
       lastError = undefined;
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : String(error ?? 'unknown');
+      const message = errorMessage(error, 'unknown');
       lastError = message;
       throw new DiscordPresenceHostError('discord-presence-failed', message);
     }

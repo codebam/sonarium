@@ -127,6 +127,19 @@ describe('plugin permissions', () => {
     expect(isKnownPermission('discord-presence')).toBe(true);
     expect(isKnownPermission('playback')).toBe(true);
     expect(isKnownPermission('queue')).toBe(true);
+    for (const domain of [
+      'providers',
+      'streaming',
+      'metadata',
+      'lyrics',
+      'dashboard',
+      'discovery',
+      'events',
+      'navigation',
+      'views',
+    ]) {
+      expect(isKnownPermission(domain)).toBe(true);
+    }
   });
 
   it('requires unrestricted network for yt-dlp', () => {

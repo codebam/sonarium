@@ -14,10 +14,24 @@ import { Logger } from '../logger';
 import { compilePlugin } from './pluginCompiler';
 import { safeParsePluginManifest } from './pluginManifest';
 import type { PluginHookName } from './pluginRpc';
+import { clearPluginArtifacts } from './pluginSettingsLifecycle';
 import { PluginWorkerHost } from './pluginWorkerHost';
 
 export type WorkerPluginInstance = NuclearPlugin & {
   dispose: () => Promise<void>;
+};
+
+export const PLUGIN_LOAD_TIMEOUT_MS = 15_000;
+
+export type PluginLoaderOptions = {
+  timeoutMs?: number;
+};
+
+const createLoadTimeoutError = (pluginId: string, timeoutMs: number) => {
+  const error = new Error(`Plugin ${pluginId} timed out after ${timeoutMs}ms`);
+  error.name = 'PluginLoaderError';
+  Object.assign(error, { code: 'plugin-load-timeout' });
+  return error;
 };
 
 const createWorkerPluginInstance = (
@@ -40,9 +54,11 @@ export class PluginLoader {
   private entryPath?: string;
   private pluginCode?: string;
   private warnings: string[] = [];
+  private timeoutMs: number;
 
-  constructor(path: string) {
+  constructor(path: string, options: PluginLoaderOptions = {}) {
     this.path = path;
+    this.timeoutMs = options.timeoutMs ?? PLUGIN_LOAD_TIMEOUT_MS;
   }
 
   private async readRawPackageJson(): Promise<unknown> {
@@ -139,37 +155,75 @@ export class PluginLoader {
     Logger.plugins.debug(`Loading plugin from ${this.path}`);
     const manifest = this.manifest ?? (await this.readManifest());
     const metadata = this.buildMetadata(manifest);
-    this.entryPath = await this.resolveEntryPath(manifest);
-    const code = await this.readPluginCode(this.entryPath);
+    let host: PluginWorkerHost | undefined;
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const host = new PluginWorkerHost({
-      pluginId: metadata.id,
-      code,
-      api,
-    });
-    let instance: WorkerPluginInstance;
-    try {
-      Logger.plugins.debug('Starting plugin worker host');
-      const hooks = await host.start();
-      instance = createWorkerPluginInstance(host, hooks);
-      if (instance.onLoad && api) {
-        Logger.plugins.debug(`Calling onLoad for ${metadata.id}`);
-        await instance.onLoad(api);
+    const run = async (): Promise<LoadedPlugin> => {
+      this.entryPath = await this.resolveEntryPath(manifest);
+      const code = await this.readPluginCode(this.entryPath);
+      if (timedOut) {
+        throw createLoadTimeoutError(metadata.id, this.timeoutMs);
       }
-    } catch (error) {
-      Logger.plugins.error(`Plugin evaluation failed: ${errorMessage(error)}`);
-      await host.dispose();
-      throw error;
-    }
 
-    Logger.plugins.info(
-      `Plugin ${metadata.id}@${metadata.version} loaded successfully`,
-    );
-    return {
-      metadata,
-      instance,
-      path: this.path,
+      const workerHost = new PluginWorkerHost({
+        pluginId: metadata.id,
+        code,
+        api,
+        timeoutMs: this.timeoutMs,
+      });
+      host = workerHost;
+      let instance: WorkerPluginInstance;
+      try {
+        Logger.plugins.debug('Starting plugin worker host');
+        const hooks = await workerHost.start();
+        if (timedOut) {
+          throw createLoadTimeoutError(metadata.id, this.timeoutMs);
+        }
+        instance = createWorkerPluginInstance(workerHost, hooks);
+        if (instance.onLoad && api) {
+          Logger.plugins.debug(`Calling onLoad for ${metadata.id}`);
+          await instance.onLoad(api);
+        }
+      } catch (error) {
+        Logger.plugins.error(
+          `Plugin evaluation failed: ${errorMessage(error)}`,
+        );
+        await workerHost.dispose();
+        throw error;
+      }
+
+      Logger.plugins.info(
+        `Plugin ${metadata.id}@${metadata.version} loaded successfully`,
+      );
+      return {
+        metadata,
+        instance,
+        path: this.path,
+      };
     };
+
+    const timeout =
+      this.timeoutMs > 0 && Number.isFinite(this.timeoutMs)
+        ? new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              timedOut = true;
+              reject(createLoadTimeoutError(metadata.id, this.timeoutMs));
+            }, this.timeoutMs);
+          })
+        : new Promise<never>(() => {});
+
+    try {
+      return await Promise.race([run(), timeout]);
+    } catch (error) {
+      await host?.dispose();
+      clearPluginArtifacts(metadata.id);
+      throw error;
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
   }
 
   getWarnings(): string[] {
@@ -178,8 +232,9 @@ export class PluginLoader {
 
   /**
    * True when package.json actually carried nuclear.permissions (including an
-   * explicit empty list). A missing field stays on the legacy contract; an
-   * explicit [] is enforced as default-deny.
+   * explicit empty list). Both missing and explicit [] still mean the legacy
+   * full-access contract for registry compatibility; this only records whether
+   * the manifest opted in to the new field for future migration.
    */
   hasDeclaredPermissions(): boolean {
     return this.manifest?.nuclear?.permissions !== undefined;

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { redactUrlPath } from './privacyRedaction';
+
 export const PRIVACY_LOG_MAX_ENTRIES = 200;
 
 export type PrivacyRequestKind = 'plugin-http' | 'app-api' | 'webview';
@@ -61,12 +63,13 @@ export const describeRequestUrl = (input: string): RequestLocation => {
     return {
       host: url.host || 'local',
       hostname: url.hostname,
-      path: url.pathname || '/',
+      path: redactUrlPath(url.pathname || '/') || '/',
       protocol: url.protocol,
       isNetwork: NETWORK_PROTOCOLS.has(url.protocol),
     };
   } catch {
-    const path = trimmed.split(/[?#]/)[0] ?? '';
+    const rawPath = trimmed.split(/[?#]/)[0] ?? '';
+    const path = rawPath.includes('://') ? '/' : redactUrlPath(rawPath);
     return {
       host: 'local',
       hostname: '',

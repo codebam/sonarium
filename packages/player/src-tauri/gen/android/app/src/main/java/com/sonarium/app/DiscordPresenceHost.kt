@@ -10,6 +10,7 @@ import android.os.IInterface
 import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,6 +18,61 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal object DiscordPresenceProtocol {
+  const val DEFAULT_APPLICATION_ID = 1038970224050962582L
+  private val APPLICATION_ID_PATTERN = Regex("[0-9]{17,20}")
+
+  fun parseApplicationId(raw: String?): Long {
+    val value = raw?.trim().orEmpty()
+    if (!APPLICATION_ID_PATTERN.matches(value)) {
+      return DEFAULT_APPLICATION_ID
+    }
+    return try {
+      java.lang.Long.parseUnsignedLong(value)
+    } catch (_: NumberFormatException) {
+      DEFAULT_APPLICATION_ID
+    }
+  }
+
+  fun formatApplicationId(value: Long): String =
+    java.lang.Long.toUnsignedString(value)
+
+  // The official Android Discord app's local RPC service expects activity
+  // timestamps in milliseconds, while Sonarium snapshots use Unix seconds.
+  fun secondsToMillis(seconds: Long): Long? {
+    if (seconds <= 0L || seconds > Long.MAX_VALUE / 1_000L) {
+      return null
+    }
+    return seconds * 1_000L
+  }
+
+  fun truncateCodePoints(value: String, maxLength: Int): String {
+    if (maxLength <= 0) {
+      return ""
+    }
+    if (value.codePointCount(0, value.length) <= maxLength) {
+      return value
+    }
+    val end = value.offsetByCodePoints(0, maxLength)
+    return value.substring(0, end)
+  }
+
+  fun isHttpUrl(value: String): Boolean {
+    val lower = value.lowercase()
+    val prefix =
+      when {
+        lower.startsWith("https://") -> 8
+        lower.startsWith("http://") -> 7
+        else -> return false
+      }
+    if (value.length <= prefix) {
+      return false
+    }
+    return value.none { it.isWhitespace() }
+  }
+}
 
 /**
  * Local Discord Rich Presence host for Android.
@@ -39,15 +95,19 @@ internal class DiscordPresenceHost(context: Context) {
       "com.discord.socialsdk.rpc.IDiscordRpcConnection"
     private const val CALLBACK_DESCRIPTOR =
       "com.discord.socialsdk.rpc.IDiscordRpcCallback"
-    private const val DEFAULT_APPLICATION_ID = 1038970224050962582L
     private const val PROTOCOL_VERSION = "1"
     private const val HANDSHAKE_TIMEOUT_MS = 20_000L
     private const val SEND_TIMEOUT_MS = 5_000L
+    private const val ACK_TIMEOUT_MS = 15_000L
+    // Discord allows 5 presence updates per 20 seconds.
+    private const val SEND_INTERVAL_MS = 4_100L
     private const val MIN_RETRY_MS = 1_000L
     private const val MAX_RETRY_MS = 60_000L
     private const val MAX_RETRY_DOUBLINGS = 6
     private const val MAX_FRAME_CHARS = 1_048_576
     private const val ENDPOINT = "android-binder-rpc"
+    private const val NOT_INSTALLED_REASON =
+      "Official Discord app (com.discord) is not installed"
 
     private const val CMD_SET_ACTIVITY = "SET_ACTIVITY"
     private const val ACTIVITY_TYPE_LISTENING = 2 // Discord ActivityTypes.Listening
@@ -67,7 +127,7 @@ internal class DiscordPresenceHost(context: Context) {
     }
 
   // Everything below runs on `executor`.
-  private var requestedApplicationId = DEFAULT_APPLICATION_ID
+  private var requestedApplicationId = DiscordPresenceProtocol.DEFAULT_APPLICATION_ID
   private var session: Session? = null
   private var ready = false
   private var installed = false
@@ -76,16 +136,16 @@ internal class DiscordPresenceHost(context: Context) {
   private var failedConnects = 0
   private var retry: ScheduledFuture<*>? = null
   private var desiredSet = false
-  private var desiredClear = false
   private var desiredActivity: JSONObject? = null
+  private var desiredVersion = 0L
+  private val waiters = mutableListOf<Waiter>()
+  private var inFlight: InFlight? = null
+  private var flush: ScheduledFuture<*>? = null
+  private var lastSentAtMs = 0L
 
   fun getStatus(applicationId: String?, callback: (Map<String, Any?>) -> Unit) {
     executor.execute {
-      val nextApplicationId = parseApplicationId(applicationId)
-      if (nextApplicationId != requestedApplicationId) {
-        requestedApplicationId = nextApplicationId
-        restartForApplicationId()
-      }
+      applyApplicationId(applicationId)
       wantConnection = true
       // Probe/bind immediately on the initial status check, but never bypass
       // an active reconnect backoff: the plugin refreshes status before every
@@ -103,11 +163,7 @@ internal class DiscordPresenceHost(context: Context) {
     callback: (Throwable?) -> Unit,
   ) {
     executor.execute {
-      val nextApplicationId = parseApplicationId(applicationId)
-      if (nextApplicationId != requestedApplicationId) {
-        requestedApplicationId = nextApplicationId
-        restartForApplicationId()
-      }
+      applyApplicationId(applicationId)
       val activity =
         try {
           buildActivity(activityJson)
@@ -116,32 +172,17 @@ internal class DiscordPresenceHost(context: Context) {
           return@execute
         }
       desiredSet = true
-      desiredClear = false
       desiredActivity = activity
+      desiredVersion += 1
+      val version = desiredVersion
       wantConnection = true
       if (session == null && retry == null) {
         ensureConnection()
       }
       if (!installed) {
         callback(
-          IllegalStateException(
-            lastError ?: "Official Discord app (com.discord) is not installed",
-          ),
+          IllegalStateException(lastError ?: NOT_INSTALLED_REASON),
         )
-        return@execute
-      }
-      if (ready && session?.connection != null) {
-        sendDesired { ok ->
-          if (!ok) {
-            callback(
-              IllegalStateException(
-                lastError ?: "Could not update Discord Rich Presence",
-              ),
-            )
-          } else {
-            callback(null)
-          }
-        }
         return@execute
       }
       if (session == null && lastError != null) {
@@ -150,46 +191,40 @@ internal class DiscordPresenceHost(context: Context) {
         callback(IllegalStateException(lastError))
         return@execute
       }
-      // Connection is in progress; READY will flush the desired activity.
-      callback(null)
+      waiters.add(Waiter(version, callback))
+      if (ready && session?.connection != null) {
+        requestSend()
+      }
+      // Otherwise the connection is in progress; READY will flush the desired
+      // activity and its acknowledgement settles the waiter.
     }
   }
 
   fun clearActivity(callback: (Throwable?) -> Unit) {
     executor.execute {
-      desiredSet = true
-      desiredClear = true
+      desiredSet = false
       desiredActivity = null
+      desiredVersion += 1
       wantConnection = false
       cancelRetry()
-      if (ready && session?.connection != null) {
-        sendDesired { ok ->
-          // Clear releases the Discord service binding; the next activity
-          // update binds again. Do not keep a client service alive while
-          // disabled/idle.
-          stopSession()
-          desiredSet = false
-          desiredClear = false
-          desiredActivity = null
-          if (!ok) {
-            callback(
-              IllegalStateException(
-                lastError ?: "Could not clear Discord Rich Presence",
-              ),
-            )
-          } else {
-            callback(null)
-          }
+      failWaiters(IllegalStateException("Discord Rich Presence was cleared"))
+      clearAndStop { error ->
+        if (error != null) {
+          val reason = error.message ?: "Could not clear Discord Rich Presence"
+          lastError = reason
+          callback(IllegalStateException(reason))
+        } else {
+          callback(null)
         }
-        return@execute
       }
-      // Clear releases the Discord service binding; the next activity update
-      // binds again. Do not keep a client service alive while disabled/idle.
-      stopSession()
-      desiredSet = false
-      desiredClear = false
-      desiredActivity = null
-      callback(null)
+    }
+  }
+
+  private fun applyApplicationId(applicationId: String?) {
+    val next = DiscordPresenceProtocol.parseApplicationId(applicationId)
+    if (next != requestedApplicationId) {
+      requestedApplicationId = next
+      restartForApplicationId()
     }
   }
 
@@ -200,7 +235,8 @@ internal class DiscordPresenceHost(context: Context) {
     status["installed"] = installed
     status["connected"] = ready
     status["signedIn"] = ready
-    status["applicationId"] = requestedApplicationId.toString()
+    status["applicationId"] =
+      DiscordPresenceProtocol.formatApplicationId(requestedApplicationId)
     if (!ready) {
       status["reason"] = lastError ?: "Connecting to the official Discord app"
     }
@@ -208,27 +244,10 @@ internal class DiscordPresenceHost(context: Context) {
     return status
   }
 
-  private fun parseApplicationId(raw: String?): Long {
-    val parsed = raw?.trim()?.toLongOrNull()
-    return if (parsed != null && parsed > 0) parsed else DEFAULT_APPLICATION_ID
-  }
-
   private fun restartForApplicationId() {
     cancelRetry()
-    val current = session
-    val connection = current?.connection
-    if (current != null && ready && connection != null) {
-      val frame = buildFrame(null)
-      val activeConnection = connection
-      binderExecutor.execute {
-        try {
-          sendFrame(activeConnection, frame)
-        } catch (_: Exception) {
-          // Best-effort clear before switching application id.
-        }
-      }
-    }
-    stopSession()
+    failWaiters(IllegalStateException("Discord application id changed"))
+    clearAndStop { }
     failedConnects = 0
     lastError = null
   }
@@ -246,22 +265,24 @@ internal class DiscordPresenceHost(context: Context) {
         null
       }
     val serviceInfo = resolved?.serviceInfo
+    val applicationInfo = serviceInfo?.applicationInfo
     if (
       serviceInfo == null ||
         !serviceInfo.exported ||
         serviceInfo.packageName != DISCORD_PACKAGE ||
-        serviceInfo.applicationInfo == null
+        applicationInfo == null
     ) {
       installed = false
       ready = false
-      lastError = "Official Discord app (com.discord) is not installed"
+      lastError = NOT_INSTALLED_REASON
       log("official Discord RPC service was not found")
       scheduleRetry()
       return
     }
     installed = true
+    ready = false
     lastError = null
-    val next = Session(serviceInfo.applicationInfo!!.uid)
+    val next = Session(applicationInfo.uid)
     session = next
     val explicit =
       Intent(SERVICE_ACTION).setComponent(
@@ -297,8 +318,8 @@ internal class DiscordPresenceHost(context: Context) {
       return
     }
     log("official Discord RPC unavailable: $reason")
+    failWaiters(IllegalStateException(reason))
     stopSession()
-    ready = false
     lastError = reason
     scheduleRetry()
   }
@@ -328,13 +349,24 @@ internal class DiscordPresenceHost(context: Context) {
     retry = null
   }
 
+  private fun cancelSendState() {
+    flush?.cancel(false)
+    flush = null
+    val pending = inFlight
+    inFlight = null
+    pending?.timeout?.cancel(false)
+    lastSentAtMs = 0L
+  }
+
   private fun stopSession() {
+    cancelSendState()
     val previous = session
     session = null
     ready = false
     previous?.watchdog?.cancel(false)
     previous?.watchdog = null
     val connection = previous?.connection
+    previous?.connection = null
     if (connection != null) {
       try {
         connection.unlinkToDeath(previous.deathRecipient, 0)
@@ -343,13 +375,79 @@ internal class DiscordPresenceHost(context: Context) {
       }
       disconnectBinderAsync(connection)
     }
-    if (previous != null && previous.bound) {
+    previous?.unbindOnce()
+  }
+
+  // Detach the current session immediately, send a best-effort clear, then
+  // disconnect and unbind only after the clear transaction finishes so the
+  // binding is not torn down before Discord receives the clear.
+  private fun clearAndStop(onDone: (Throwable?) -> Unit) {
+    val previous = session
+    val wasReady = ready
+    val connection = previous?.connection
+    cancelSendState()
+    session = null
+    ready = false
+    previous?.watchdog?.cancel(false)
+    previous?.watchdog = null
+    if (previous == null) {
+      onDone(null)
+      return
+    }
+    previous.connection = null
+    if (connection != null) {
       try {
-        appContext.unbindService(previous)
+        connection.unlinkToDeath(previous.deathRecipient, 0)
       } catch (_: Exception) {
-        // Already unbound.
+        // Already dead or never linked.
       }
-      previous.bound = false
+    }
+    val finished = AtomicBoolean(false)
+    fun complete(error: Throwable?) {
+      if (!finished.compareAndSet(false, true)) {
+        return
+      }
+      previous.unbindOnce()
+      onDone(error)
+    }
+    val timeout =
+      executor.schedule(
+        {
+          complete(IllegalStateException("Timed out clearing Discord Rich Presence"))
+        },
+        SEND_TIMEOUT_MS,
+        TimeUnit.MILLISECONDS,
+      )
+    binderExecutor.execute {
+      if (finished.get()) {
+        return@execute
+      }
+      var failure: Exception? = null
+      if (connection != null) {
+        if (wasReady) {
+          try {
+            sendFrame(connection, buildFrame(null, UUID.randomUUID().toString()))
+          } catch (error: Exception) {
+            failure = error
+          }
+        }
+        try {
+          disconnectBinder(connection)
+        } catch (_: Exception) {
+          // The Discord connection may already be gone.
+        }
+      }
+      val sendError = failure
+      executor.execute {
+        timeout.cancel(false)
+        complete(
+          if (sendError != null) {
+            IllegalStateException("Could not clear Discord Rich Presence")
+          } else {
+            null
+          },
+        )
+      }
     }
   }
 
@@ -363,61 +461,133 @@ internal class DiscordPresenceHost(context: Context) {
     }
   }
 
-  private fun sendDesired(onResult: (Boolean) -> Unit) {
-    val current = session
-    val connection = current?.connection
-    if (!ready || current == null || connection == null) {
-      onResult(false)
+  private fun requestSend() {
+    val current = session ?: return
+    val connection = current.connection ?: return
+    val activity = desiredActivity ?: return
+    if (!desiredSet || !ready || inFlight != null) {
       return
     }
-    if (!desiredSet) {
-      onResult(true)
-      return
+    val now = SystemClock.elapsedRealtime()
+    if (lastSentAtMs != 0L) {
+      val remaining = SEND_INTERVAL_MS - (now - lastSentAtMs)
+      if (remaining > 0L) {
+        if (flush == null || flush?.isDone == true) {
+          flush =
+            executor.schedule(
+              {
+                flush = null
+                if (session === current && desiredSet) {
+                  requestSend()
+                }
+              },
+              remaining,
+              TimeUnit.MILLISECONDS,
+            )
+        }
+        return
+      }
     }
-    val activity = if (desiredClear) null else desiredActivity
-    val frame = buildFrame(activity)
-    val activeConnection = connection
-    val activeSession = current
-    var settled = false
-    fun settle(ok: Boolean) {
-      if (settled) return
-      settled = true
-      onResult(ok)
-    }
+    val version = desiredVersion
+    val nonce = UUID.randomUUID().toString()
+    val frame = buildFrame(activity, nonce)
     val timeout =
       executor.schedule(
         {
-          if (!settled) {
-            if (session === activeSession) {
-              handleFailure(activeSession, "Timed out talking to the official Discord app")
-            }
-            settle(false)
+          val pending = inFlight
+          if (
+            pending != null &&
+              pending.session === current &&
+              pending.nonce == nonce
+          ) {
+            handleFailure(current, "Timed out waiting for the official Discord app")
           }
         },
-        SEND_TIMEOUT_MS,
+        ACK_TIMEOUT_MS,
         TimeUnit.MILLISECONDS,
       )
+    val pending = InFlight(current, nonce, version, timeout)
+    inFlight = pending
+    lastSentAtMs = now
     binderExecutor.execute {
       var failure: Exception? = null
       try {
-        sendFrame(activeConnection, frame)
+        sendFrame(connection, frame)
       } catch (error: Exception) {
         failure = error
       }
-      val error = failure
+      val sendError = failure
       executor.execute done@{
-        timeout.cancel(false)
-        if (session !== activeSession) {
-          settle(false)
+        if (inFlight !== pending) {
+          timeout.cancel(false)
           return@done
         }
-        if (error != null) {
-          log("sending Discord RPC failed: ${error.javaClass.simpleName}")
-          handleFailure(activeSession, "Could not send Discord Rich Presence")
-          settle(false)
+        if (session !== current) {
+          timeout.cancel(false)
           return@done
         }
-        settle(true)
+        if (sendError != null) {
+          timeout.cancel(false)
+          log("sending Discord RPC failed: ${sendError.javaClass.simpleName}")
+          handleFailure(current, "Could not send Discord Rich Presence")
+        }
+      }
+    }
+  }
+
+  private fun handleAck(owner: Session, nonce: String) {
+    if (session !== owner) {
+      return
+    }
+    val pending = inFlight ?: return
+    if (pending.session !== owner || pending.nonce != nonce) {
+      return
+    }
+    pending.timeout.cancel(false)
+    inFlight = null
+    failedConnects = 0
+    lastError = null
+    settleWaiters(pending.version)
+    if (desiredSet && desiredVersion > pending.version) {
+      requestSend()
+    }
+  }
+
+  private fun settleWaiters(version: Long) {
+    if (waiters.isEmpty()) {
+      return
+    }
+    val settled = mutableListOf<Waiter>()
+    val remaining = mutableListOf<Waiter>()
+    for (waiter in waiters) {
+      if (waiter.version <= version) {
+        settled.add(waiter)
+      } else {
+        remaining.add(waiter)
+      }
+    }
+    waiters.clear()
+    waiters.addAll(remaining)
+    for (waiter in settled) {
+      try {
+        waiter.callback(null)
+      } catch (_: Exception) {
+        // One plugin callback must not block the remaining waiters.
+      }
+    }
+  }
+
+  private fun failWaiters(error: Throwable) {
+    if (waiters.isEmpty()) {
+      return
+    }
+    val pending = waiters.toList()
+    waiters.clear()
+    for (waiter in pending) {
+      try {
+        waiter.callback(error)
+      } catch (_: Exception) {
+        // One plugin callback must not block the remaining waiters.
       }
     }
   }
@@ -445,21 +615,24 @@ internal class DiscordPresenceHost(context: Context) {
           owner.watchdog = null
           log("official Discord RPC ready")
           if (desiredSet) {
-            sendDesired { }
+            requestSend()
           }
         }
         "ERROR" -> {
           val data = json.optJSONObject("data")
           val code = data?.optInt("code", 0) ?: 0
-          val message = data?.optString("message", "").orEmpty().trim()
           val reason =
-            when {
-              message.isNotEmpty() ->
-                "Official Discord app rejected RPC: ${message.take(120)}"
-              code != 0 -> "Official Discord app rejected RPC (code $code)"
-              else -> "Official Discord app rejected RPC"
+            if (code != 0) {
+              "Official Discord app rejected RPC (code $code)"
+            } else {
+              "Official Discord app rejected RPC"
             }
           handleFailure(owner, reason)
+        }
+        else -> {
+          if (json.optString("cmd") == CMD_SET_ACTIVITY) {
+            handleAck(owner, json.optString("nonce"))
+          }
         }
       }
     } catch (_: Exception) {
@@ -467,16 +640,15 @@ internal class DiscordPresenceHost(context: Context) {
     }
   }
 
-  private fun onCallbackClosed(owner: Session, status: Int, diagnostic: String?) {
+  private fun onCallbackClosed(owner: Session, status: Int) {
     if (session !== owner) {
       return
     }
     val reason =
-      when {
-        !diagnostic.isNullOrBlank() ->
-          "Official Discord app closed RPC: ${diagnostic.take(120)}"
-        status != 0 -> "Official Discord app closed RPC (status $status)"
-        else -> "Official Discord app closed RPC"
+      if (status != 0) {
+        "Official Discord app closed RPC (status $status)"
+      } else {
+        "Official Discord app closed RPC"
       }
     handleFailure(owner, reason)
   }
@@ -489,15 +661,24 @@ internal class DiscordPresenceHost(context: Context) {
 
     val title = raw.optString("title", "").trim()
     if (title.isNotEmpty()) {
-      activity.put("details", title.take(128))
+      activity.put(
+        "details",
+        DiscordPresenceProtocol.truncateCodePoints(title, 128),
+      )
     }
     val state = raw.optString("state", "").trim()
     if (state.isNotEmpty()) {
-      activity.put("state", state.take(128))
+      activity.put(
+        "state",
+        DiscordPresenceProtocol.truncateCodePoints(state, 128),
+      )
     }
     val detailsUrl = raw.optString("detailsUrl", "").trim()
-    if (isHttpUrl(detailsUrl)) {
-      activity.put("details_url", detailsUrl.take(512))
+    if (DiscordPresenceProtocol.isHttpUrl(detailsUrl)) {
+      activity.put(
+        "details_url",
+        DiscordPresenceProtocol.truncateCodePoints(detailsUrl, 512),
+      )
     }
 
     val start =
@@ -512,23 +693,33 @@ internal class DiscordPresenceHost(context: Context) {
       } else {
         0L
       }
-    if (start > 0L || end > 0L) {
+    val startMs = DiscordPresenceProtocol.secondsToMillis(start)
+    val endMs = DiscordPresenceProtocol.secondsToMillis(end)
+    if (startMs != null || endMs != null) {
       val timestamps = JSONObject()
-      if (start > 0L) {
-        timestamps.put("start", start)
+      if (startMs != null) {
+        timestamps.put("start", startMs)
       }
-      if (end > 0L) {
-        timestamps.put("end", end)
+      if (endMs != null) {
+        timestamps.put("end", endMs)
       }
       activity.put("timestamps", timestamps)
     }
 
     val artworkUrl = raw.optString("artworkUrl", "").trim()
     val album = raw.optString("album", "").trim()
-    if (isHttpUrl(artworkUrl)) {
-      val assets = JSONObject().put("large_image", artworkUrl.take(512))
+    if (DiscordPresenceProtocol.isHttpUrl(artworkUrl)) {
+      val assets =
+        JSONObject()
+          .put(
+            "large_image",
+            DiscordPresenceProtocol.truncateCodePoints(artworkUrl, 512),
+          )
       if (album.isNotEmpty()) {
-        assets.put("large_text", album.take(128))
+        assets.put(
+          "large_text",
+          DiscordPresenceProtocol.truncateCodePoints(album, 128),
+        )
       }
       activity.put("assets", assets)
     }
@@ -540,11 +731,17 @@ internal class DiscordPresenceHost(context: Context) {
         val button = rawButtons.optJSONObject(index) ?: continue
         val label = button.optString("label", "").trim()
         val url = button.optString("url", "").trim()
-        if (label.isNotEmpty() && isHttpUrl(url)) {
+        if (label.isNotEmpty() && DiscordPresenceProtocol.isHttpUrl(url)) {
           buttons.put(
             JSONObject()
-              .put("label", label.take(32))
-              .put("url", url.take(512)),
+              .put(
+                "label",
+                DiscordPresenceProtocol.truncateCodePoints(label, 32),
+              )
+              .put(
+                "url",
+                DiscordPresenceProtocol.truncateCodePoints(url, 512),
+              ),
           )
         }
       }
@@ -555,17 +752,12 @@ internal class DiscordPresenceHost(context: Context) {
     return activity
   }
 
-  private fun isHttpUrl(value: String): Boolean {
-    val lower = value.lowercase()
-    return lower.startsWith("https://") || lower.startsWith("http://")
-  }
-
-  private fun buildFrame(activity: JSONObject?): String {
+  private fun buildFrame(activity: JSONObject?, nonce: String): String {
     val args = JSONObject().put("pid", Process.myPid())
     args.put("activity", activity ?: JSONObject.NULL)
     return JSONObject()
       .put("cmd", CMD_SET_ACTIVITY)
-      .put("nonce", UUID.randomUUID().toString())
+      .put("nonce", nonce)
       .put("args", args)
       .toString()
   }
@@ -578,6 +770,18 @@ internal class DiscordPresenceHost(context: Context) {
     }
   }
 
+  private inner class Waiter(
+    val version: Long,
+    val callback: (Throwable?) -> Unit,
+  )
+
+  private inner class InFlight(
+    val session: Session,
+    val nonce: String,
+    val version: Long,
+    val timeout: ScheduledFuture<*>,
+  )
+
   private inner class Session(val serviceUid: Int) : ServiceConnection {
     val callback = Callback(this, serviceUid)
     val deathRecipient =
@@ -588,16 +792,40 @@ internal class DiscordPresenceHost(context: Context) {
           }
         }
       }
-    var bound = false
+    @Volatile var bound = false
     var connection: IBinder? = null
     var watchdog: ScheduledFuture<*>? = null
+
+    fun unbindOnce() {
+      val shouldUnbind =
+        synchronized(this) {
+          if (!bound) {
+            false
+          } else {
+            bound = false
+            true
+          }
+        }
+      if (!shouldUnbind) {
+        return
+      }
+      try {
+        appContext.unbindService(this)
+      } catch (_: Exception) {
+        // Already unbound.
+      }
+    }
 
     override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
       executor.execute outer@{
         if (session !== this) {
           return@outer
         }
-        val serviceBinder = service ?: return@outer
+        val serviceBinder = service
+        if (serviceBinder == null) {
+          handleFailure(this, "Official Discord app returned no RPC service")
+          return@outer
+        }
         val applicationId = requestedApplicationId
         binderExecutor.execute {
           var connected: IBinder? = null
@@ -605,7 +833,8 @@ internal class DiscordPresenceHost(context: Context) {
           try {
             connected = connectBinder(serviceBinder, applicationId, callback)
             if (connected == null) {
-              failureReason = "Official Discord app rejected the RPC handshake"
+              failureReason =
+                "Official Discord app rejected the RPC handshake; open Discord and sign in"
             }
           } catch (error: Exception) {
             log("Discord RPC handshake failed: ${error.javaClass.simpleName}")
@@ -695,8 +924,8 @@ internal class DiscordPresenceHost(context: Context) {
         }
         2 -> {
           val status = data.readInt()
-          val diagnostic = data.readString()
-          executor.execute { onCallbackClosed(owner, status, diagnostic) }
+          data.readString() // Remote diagnostic text is not exposed to logs or settings.
+          executor.execute { onCallbackClosed(owner, status) }
         }
       }
       reply?.writeNoException()

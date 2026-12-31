@@ -33,13 +33,22 @@ const REDACTED_QUERY_PARAMS: &[&str] = &[
     "client_secret",
     "password",
     "passwd",
+    "pass",
+    "auth",
     "sig",
     "signature",
     "lsig",
     "pot",
+    "policy",
     "key",
+    "key-pair-id",
     "session",
     "sessionid",
+    "hdnts",
+    "s",
+    "x-amz-signature",
+    "x-amz-credential",
+    "x-amz-security-token",
 ];
 
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
@@ -57,9 +66,8 @@ async fn read_body_limited(response: reqwest::Response) -> Result<String, String
     let mut stream = response.bytes_stream();
     let mut body = Vec::new();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| {
-            format!("Failed to read response body: {}", e.without_url())
-        })?;
+        let chunk =
+            chunk.map_err(|e| format!("Failed to read response body: {}", e.without_url()))?;
         if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
             return Err(format!(
                 "Response body too large (limit {MAX_RESPONSE_BYTES} bytes)"
@@ -94,36 +102,130 @@ fn redact_userinfo(url: &str) -> String {
     out
 }
 
-fn redact_url(url: &str) -> String {
-    let url = redact_userinfo(url);
-    let Some(query_start) = url.find('?') else {
-        return url;
-    };
-
-    let (base, query_with_marker) = url.split_at(query_start);
-    let query = &query_with_marker[1..];
-
-    if query.is_empty() {
-        return url;
+fn is_uuid_segment(value: &str) -> bool {
+    if value.len() != 36 {
+        return false;
     }
+    value.char_indices().all(|(index, character)| {
+        if matches!(index, 8 | 13 | 18 | 23) {
+            character == '-'
+        } else {
+            character.is_ascii_hexdigit()
+        }
+    })
+}
 
-    let redacted_params: Vec<String> = query
-        .split('&')
-        .map(|param| {
-            if let Some(eq_pos) = param.find('=') {
-                let (name, _) = param.split_at(eq_pos);
-                if is_sensitive_param(name) {
-                    format!("{}=[REDACTED]", name)
-                } else {
-                    param.to_string()
-                }
+fn is_ipv4_segment(value: &str) -> bool {
+    let parts: Vec<&str> = value.split('.').collect();
+    parts.len() == 4
+        && parts.iter().all(|part| {
+            !part.is_empty()
+                && part.len() <= 3
+                && part.chars().all(|character| character.is_ascii_digit())
+                && part.parse::<u16>().is_ok_and(|octet| octet <= 255)
+        })
+}
+
+fn is_jwt_segment(value: &str) -> bool {
+    value.len() >= 20
+        && value.split('.').count() >= 3
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.')
+        })
+}
+
+fn is_sensitive_path_segment(segment: &str) -> bool {
+    if segment.is_empty() {
+        return false;
+    }
+    let decoded = percent_decode_str(segment).decode_utf8_lossy();
+    let value = decoded.as_ref();
+    if value.contains(':') || is_ipv4_segment(value) || is_uuid_segment(value) {
+        return true;
+    }
+    if value.len() >= 16 && value.chars().all(|character| character.is_ascii_hexdigit()) {
+        return true;
+    }
+    if value.contains('.') {
+        return is_jwt_segment(value);
+    }
+    value.len() >= 16
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '_' | '~' | '+' | '-' | '=')
+        })
+        && value
+            .chars()
+            .any(|character| character.is_ascii_uppercase())
+        && value
+            .chars()
+            .any(|character| character.is_ascii_lowercase())
+        && value.chars().any(|character| character.is_ascii_digit())
+}
+
+fn redact_url_path(url_without_query_or_fragment: &str) -> String {
+    let Some(scheme_end) = url_without_query_or_fragment.find("://") else {
+        return url_without_query_or_fragment.to_string();
+    };
+    let rest = &url_without_query_or_fragment[scheme_end + 3..];
+    let Some(path_offset) = rest.find('/') else {
+        return url_without_query_or_fragment.to_string();
+    };
+    let path_start = scheme_end + 3 + path_offset;
+    let (prefix, path) = url_without_query_or_fragment.split_at(path_start);
+    let redacted = path
+        .split('/')
+        .map(|segment| {
+            if is_sensitive_path_segment(segment) {
+                "[REDACTED]"
             } else {
-                param.to_string()
+                segment
             }
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .join("/");
+    format!("{prefix}{redacted}")
+}
 
-    format!("{}?{}", base, redacted_params.join("&"))
+fn redact_url(url: &str) -> String {
+    let url = redact_userinfo(url);
+    let (without_fragment, fragment) = match url.split_once('#') {
+        Some((base, fragment)) => (base, Some(fragment)),
+        None => (url.as_str(), None),
+    };
+    let (before_query, query) = match without_fragment.split_once('?') {
+        Some((base, query)) => (base, Some(query)),
+        None => (without_fragment, None),
+    };
+
+    let mut out = redact_url_path(before_query);
+    if let Some(query) = query {
+        out.push('?');
+        if !query.is_empty() {
+            let redacted_params: Vec<String> = query
+                .split('&')
+                .map(|param| {
+                    if let Some(eq_pos) = param.find('=') {
+                        let (name, _) = param.split_at(eq_pos);
+                        if is_sensitive_param(name) {
+                            format!("{name}=[REDACTED]")
+                        } else {
+                            param.to_string()
+                        }
+                    } else {
+                        param.to_string()
+                    }
+                })
+                .collect();
+            out.push_str(&redacted_params.join("&"));
+        }
+    }
+    if let Some(fragment) = fragment {
+        out.push('#');
+        if !fragment.is_empty() {
+            out.push_str("[REDACTED]");
+        }
+    }
+    out
 }
 
 fn format_body_for_log(body: Option<&str>) -> String {
@@ -181,8 +283,8 @@ fn shared_http_client() -> Result<&'static Client, String> {
 #[command]
 #[specta::specta]
 pub async fn http_fetch(request: HttpRequest) -> Result<HttpResponse, String> {
-    let parsed_url = reqwest::Url::parse(&request.url)
-        .map_err(|e| format!("Invalid URL: {}", e))?;
+    let parsed_url =
+        reqwest::Url::parse(&request.url).map_err(|e| format!("Invalid URL: {}", e))?;
     match parsed_url.scheme() {
         "http" | "https" => {}
         scheme => return Err(format!("Blocked URL scheme: {}", scheme)),
@@ -412,6 +514,36 @@ mod tests {
             assert_eq!(
                 redacted,
                 "https://api.example.com?api%5Fkey=[REDACTED]&query=test"
+            );
+        }
+
+        #[test]
+        fn redacts_path_tokens_credentials_and_fragments() {
+            assert_eq!(
+                redact_url("https://apiv2.monochrome.st/stream/x:secret?x=1"),
+                "https://apiv2.monochrome.st/stream/[REDACTED]?x=1"
+            );
+            assert_eq!(
+                redact_url("https://apiv2.monochrome.st/x:stream?s=session&x=1"),
+                "https://apiv2.monochrome.st/[REDACTED]?s=[REDACTED]&x=1"
+            );
+            assert_eq!(
+                redact_url("https://cdn.example.com/stream/1.2.3.4/song.mp3"),
+                "https://cdn.example.com/stream/[REDACTED]/song.mp3"
+            );
+            assert_eq!(
+                redact_url(
+                    "https://cdn.example.com/aHR0cHM6Ly9leGFtcGxlLmNvbS9hLm1wMz90b2tlbj1zZWNyZXQ"
+                ),
+                "https://cdn.example.com/[REDACTED]"
+            );
+            assert_eq!(
+                redact_url("https://api.example.com/song#access_token=secret"),
+                "https://api.example.com/song#[REDACTED]"
+            );
+            assert_eq!(
+                redact_url("https://user:pass@api.example.com/song?query=music"),
+                "https://[REDACTED]@api.example.com/song?query=music"
             );
         }
     }

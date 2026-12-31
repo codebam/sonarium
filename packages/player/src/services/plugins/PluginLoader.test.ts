@@ -332,5 +332,22 @@ describe('PluginLoader', () => {
       const result = await loader.load();
       expect(result.instance).toHaveProperty('onLoad');
     });
+
+    it('rejects a hanging compile instead of blocking startup', async () => {
+      const manifest = makeManifest({ main: 'index.ts' });
+      PluginFsMock.setReadTextFileByMap({
+        '/test/plugin/path/package.json': JSON.stringify(manifest),
+        '/test/plugin/path/index.ts': 'module.exports = { onLoad(){} };',
+      });
+      (compilePlugin as Mock).mockImplementationOnce(
+        () => new Promise(() => {}),
+      );
+      const slowLoader = new PluginLoader('/test/plugin/path', {
+        timeoutMs: 10,
+      });
+      await expect(slowLoader.load()).rejects.toMatchObject({
+        code: 'plugin-load-timeout',
+      });
+    });
   });
 });

@@ -557,7 +557,7 @@ export const BIT_PERFECT_SETTING_KEY = 'core.playback.bitPerfect';
 
 export const getPreampDb = (): number => {
   const value = useSettingsStore.getState().getValue(PREAMP_SETTING_KEY);
-  return typeof value === 'number' ? value : 0;
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 };
 
 export const isBitPerfectMode = (): boolean =>
@@ -588,7 +588,10 @@ export const replayGainLinearFor = (track?: Track): number => {
       ? (track.replayGain.albumPeak ?? track.replayGain.trackPeak)
       : track.replayGain.trackPeak;
   const linear = Math.pow(10, gainDb / 20);
-  if (peak != null && peak > 0) {
+  if (!Number.isFinite(linear) || linear <= 0) {
+    return 1;
+  }
+  if (peak != null && Number.isFinite(peak) && peak > 0) {
     return Math.min(linear, 1 / peak);
   }
   return linear;
@@ -613,9 +616,13 @@ export const disposeActiveDspGraph = () => {
     return;
   }
   const graph = activeDspGraph;
+  const audio = activeDspAudio;
   activeDspGraph = null;
   activeDspAudio = null;
   activeAnalyser = null;
+  if (audio) {
+    dspGraphs.delete(audio);
+  }
   try {
     graph.cleanupListeners();
   } catch {
@@ -675,6 +682,11 @@ export const syncAudioElementDsp = () => {
   const bitPerfect = isBitPerfectMode();
   const currentTrack = useQueueStore.getState().getCurrentItem()?.track;
   const replayGainLinear = replayGainLinearFor(currentTrack);
+  const safeDb = (value: number): number =>
+    Number.isFinite(value) ? value : 0;
+  const safeBassBoostDb = safeDb(bassBoostDb);
+  const safeLoudnessBoostDb = safeDb(loudnessBoostDb);
+  const safeEqBands = eqBands.map(safeDb);
 
   // Only attach Web Audio when an explicit DSP effect is active.
   // Keeping <audio> off Web Audio by default preserves Android's native hardware audio path
@@ -682,11 +694,11 @@ export const syncAudioElementDsp = () => {
   const needsGraph =
     !bitPerfect &&
     (replayGainLinear !== 1 ||
-      bassBoostDb > 0 ||
-      loudnessBoostDb > 0 ||
+      safeBassBoostDb > 0 ||
+      safeLoudnessBoostDb > 0 ||
       silenceTrimEnabled ||
       getPreampDb() !== 0 ||
-      eqBands.some((gain) => Math.abs(gain) > 0.1));
+      safeEqBands.some((gain) => Math.abs(gain) > 0.1));
 
   let graph = dspGraphs.get(audio);
 
@@ -856,13 +868,19 @@ export const syncAudioElementDsp = () => {
       void graph.ctx.resume().catch(() => {});
     }
     graph.replayGain.gain.value = replayGainLinear;
-    graph.bassFilter.gain.value = bassBoostDb;
+    graph.bassFilter.gain.value = safeBassBoostDb;
     graph.eqFilters.forEach((filter, idx) => {
-      filter.gain.value = eqBands[idx] ?? 0;
+      filter.gain.value = safeEqBands[idx] ?? 0;
     });
-    graph.preampGain.gain.value = Math.pow(10, getPreampDb() / 20);
+    const preampLinear = Math.pow(10, getPreampDb() / 20);
+    graph.preampGain.gain.value =
+      Number.isFinite(preampLinear) && preampLinear > 0 ? preampLinear : 1;
     // Convert dB to linear gain
-    graph.loudnessGain.gain.value = Math.pow(10, loudnessBoostDb / 20);
+    const loudnessLinear = Math.pow(10, safeLoudnessBoostDb / 20);
+    graph.loudnessGain.gain.value =
+      Number.isFinite(loudnessLinear) && loudnessLinear > 0
+        ? loudnessLinear
+        : 1;
     if (isAndroidDevice()) {
       graph.masterVolumeGain.gain.value = 1;
     } else {

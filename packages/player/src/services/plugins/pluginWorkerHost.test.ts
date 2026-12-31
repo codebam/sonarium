@@ -13,8 +13,12 @@ type AsyncProbe = {
 
 const activeHosts: PluginWorkerHost[] = [];
 
-const startHost = async (pluginId: string, code: string) => {
-  const api = createPluginAPI(pluginId, pluginId, ['none']);
+const startHost = async (
+  pluginId: string,
+  code: string,
+  permissions: string[] = ['none', 'providers', 'events'],
+) => {
+  const api = createPluginAPI(pluginId, pluginId, permissions);
   const host = new PluginWorkerHost({ pluginId, code, api });
   activeHosts.push(host);
   const hooks = await host.start();
@@ -122,5 +126,43 @@ describe('PluginWorkerHost', () => {
     await expect(startHost('invalid', 'module.exports = 42;')).rejects.toThrow(
       'Plugin must export a default object.',
     );
+  });
+
+  it('times out and terminates a worker that never answers load', async () => {
+    const terminate = vi.fn();
+    const host = new PluginWorkerHost({
+      pluginId: 'stalled-load',
+      code: 'module.exports = {};',
+      timeoutMs: 20,
+      createWorker: () => ({
+        postMessage: () => undefined,
+        terminate,
+        onMessage: () => undefined,
+        onError: () => undefined,
+      }),
+    });
+    activeHosts.push(host);
+
+    await expect(host.start()).rejects.toMatchObject({
+      code: 'plugin-worker-timeout',
+    });
+    expect(terminate).toHaveBeenCalled();
+  });
+
+  it('times out and disposes when onLoad never resolves', async () => {
+    const api = createPluginAPI('stalled-hook', 'stalled-hook', ['none']);
+    const host = new PluginWorkerHost({
+      pluginId: 'stalled-hook',
+      code: 'module.exports = { onLoad() { return new Promise(() => {}); } };',
+      api,
+      timeoutMs: 20,
+    });
+    activeHosts.push(host);
+    await host.start();
+    const disposeSpy = vi.spyOn(host, 'dispose');
+    await expect(host.invokeHook('onLoad')).rejects.toMatchObject({
+      code: 'plugin-worker-timeout',
+    });
+    expect(disposeSpy).toHaveBeenCalled();
   });
 });

@@ -761,6 +761,9 @@ export const createPluginWorkerEndpoint = (
         code: message.code,
         bootstrap,
       });
+      if (disposed) {
+        return;
+      }
       const record =
         moduleExports && typeof moduleExports === 'object'
           ? (moduleExports as Record<string, unknown>)
@@ -776,6 +779,8 @@ export const createPluginWorkerEndpoint = (
       loaded = true;
       respondOk(message.id, { hooks: [...hooks] });
     } catch (error) {
+      instance = null;
+      loaded = false;
       respondError(message.id, error);
     }
   };
@@ -790,6 +795,9 @@ export const createPluginWorkerEndpoint = (
         throw new Error(`Plugin hook ${hook} is not defined`);
       }
       await Reflect.apply(fn, instance, [apiShim]);
+      if (disposed) {
+        return;
+      }
       respondOk(id);
     } catch (error) {
       respondError(id, error);
@@ -820,6 +828,9 @@ export const createPluginWorkerEndpoint = (
         throw new Error(`Provider ${providerId} has no method ${method}`);
       }
       const raw = await Reflect.apply(fn, provider.provider, args as unknown[]);
+      if (disposed) {
+        return;
+      }
       const result = toPlainJson(raw, `provider ${providerId}.${method}`);
       respondOk(id, result);
     } catch (error) {

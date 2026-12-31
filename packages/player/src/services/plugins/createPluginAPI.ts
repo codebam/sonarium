@@ -1,4 +1,9 @@
 import { NuclearPluginAPI } from '@nuclearplayer/plugin-sdk';
+import type {
+  ProviderDescriptor,
+  ProviderKind,
+  ProvidersHost,
+} from '@nuclearplayer/plugin-sdk';
 
 import { dashboardHost } from '../../services/dashboardHost';
 import { createPluginDiscordPresenceHost } from '../../services/discordPresenceHost';
@@ -25,8 +30,100 @@ import { ytdlpHost } from '../../services/ytdlpHost';
 import {
   guardHost,
   parsePluginPermissions,
+  PluginCapabilityError,
+  requireCapability,
   requireUnrestrictedNetwork,
+  type PluginCapabilities,
 } from './pluginPermissions';
+
+export const createPluginProvidersHost = (
+  pluginId: string,
+  capabilities: PluginCapabilities,
+  host: ProvidersHost,
+): ProvidersHost => {
+  const ownProviderIds = new Set<string>();
+  const requireProviders = () =>
+    requireCapability(pluginId, capabilities, 'providers');
+
+  return {
+    register<T extends ProviderDescriptor>(provider: T): string {
+      requireProviders();
+      if (
+        provider &&
+        typeof provider === 'object' &&
+        typeof provider.id === 'string' &&
+        typeof provider.kind === 'string'
+      ) {
+        const existing = host
+          .list()
+          .find((candidate) => candidate.id === provider.id);
+        if (existing && !ownProviderIds.has(provider.id)) {
+          throw new PluginCapabilityError(
+            pluginId,
+            'providers',
+            `plugin ${pluginId} cannot replace provider ${provider.id} owned by another host or plugin`,
+          );
+        }
+      }
+      const returnedId = host.register(provider);
+      ownProviderIds.add(returnedId);
+      return returnedId;
+    },
+    unregister(providerId: string): boolean {
+      requireProviders();
+      if (!ownProviderIds.has(providerId)) {
+        throw new PluginCapabilityError(
+          pluginId,
+          'providers',
+          `plugin ${pluginId} cannot unregister provider ${providerId} it does not own`,
+        );
+      }
+      ownProviderIds.delete(providerId);
+      return host.unregister(providerId);
+    },
+    list<K extends ProviderKind = ProviderKind>(kind?: K) {
+      requireProviders();
+      return host.list<K>(kind);
+    },
+    get<T extends ProviderDescriptor>(
+      providerId: string | undefined,
+      kind: ProviderKind,
+    ) {
+      requireProviders();
+      return host.get<T>(providerId, kind);
+    },
+    clear() {
+      requireProviders();
+      for (const providerId of [...ownProviderIds]) {
+        host.unregister(providerId);
+      }
+      ownProviderIds.clear();
+    },
+    getActive(kind: ProviderKind) {
+      requireProviders();
+      return host.getActive(kind);
+    },
+    setActive(kind: ProviderKind, providerId: string) {
+      requireProviders();
+      if (!ownProviderIds.has(providerId) || !host.get(providerId, kind)) {
+        throw new PluginCapabilityError(
+          pluginId,
+          'providers',
+          `plugin ${pluginId} cannot activate provider ${providerId} it does not own`,
+        );
+      }
+      host.setActive(kind, providerId);
+    },
+    subscribe(listener: () => void) {
+      requireProviders();
+      return host.subscribe(listener);
+    },
+    resolveActiveOnBootstrap() {
+      requireProviders();
+      host.resolveActiveOnBootstrap();
+    },
+  };
+};
 
 export const createPluginAPI = (
   pluginId: string,
@@ -51,9 +148,18 @@ export const createPluginAPI = (
   const api: NuclearPluginAPI = new NuclearPluginAPI({
     settingsHost: createPluginSettingsHost(pluginId, displayName, capabilities),
     queueHost: guardHost(queueHost, pluginId, capabilities, 'queue'),
-    providersHost,
-    streamingHost,
-    metadataHost,
+    providersHost: createPluginProvidersHost(
+      pluginId,
+      capabilities,
+      providersHost,
+    ),
+    streamingHost: guardHost(
+      streamingHost,
+      pluginId,
+      capabilities,
+      'streaming',
+    ),
+    metadataHost: guardHost(metadataHost, pluginId, capabilities, 'metadata'),
     httpHost: createPrivacyHttpHost(pluginId, httpHost, permissions),
     ytdlpHost: guardedYtdlp,
     favoritesHost: guardHost(
@@ -69,12 +175,27 @@ export const createPluginAPI = (
       capabilities,
       'playlists',
     ),
-    dashboardHost,
-    discoveryHost,
-    eventsHost: eventBus,
+    dashboardHost: guardHost(
+      dashboardHost,
+      pluginId,
+      capabilities,
+      'dashboard',
+    ),
+    discoveryHost: guardHost(
+      discoveryHost,
+      pluginId,
+      capabilities,
+      'discovery',
+    ),
+    eventsHost: guardHost(eventBus, pluginId, capabilities, 'events'),
     shellHost: guardHost(shellHost, pluginId, capabilities, 'shell'),
-    lyricsHost,
-    navigationHost,
+    lyricsHost: guardHost(lyricsHost, pluginId, capabilities, 'lyrics'),
+    navigationHost: guardHost(
+      navigationHost,
+      pluginId,
+      capabilities,
+      'navigation',
+    ),
     historyHost: guardHost(historyHost, pluginId, capabilities, 'history'),
     discordPresenceHost: guardHost(
       createPluginDiscordPresenceHost(pluginId),
@@ -82,7 +203,12 @@ export const createPluginAPI = (
       capabilities,
       'discord-presence',
     ),
-    viewsHost: createViewsHost(pluginId, displayName, () => api),
+    viewsHost: guardHost(
+      createViewsHost(pluginId, displayName, () => api),
+      pluginId,
+      capabilities,
+      'views',
+    ),
     widgetRegistry,
     pluginId,
     loggerHost: createLoggerHost(pluginId),

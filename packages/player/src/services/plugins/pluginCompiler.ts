@@ -174,6 +174,7 @@ async function compileJavaScript(entryPath: string): Promise<string> {
     loader: entryPath.endsWith('.jsx') ? 'jsx' : 'js',
     format: 'cjs',
     target: 'es2022',
+    supported: { 'dynamic-import': false },
     sourcefile: entryPath,
   });
   return result.code;
@@ -227,6 +228,9 @@ export async function compilePlugin(
     format: 'cjs',
     platform: 'browser',
     target: ['es2022'],
+    // Rewrite dynamic import() to the CommonJS require shim so plugin code
+    // cannot load a blob:/data: module with raw worker globals.
+    supported: { 'dynamic-import': false },
     sourcemap: 'inline',
     // Use the automatic JSX runtime. The PluginLoader's require shim provides
     // 'react/jsx-runtime', and the bare import esbuild emits for it gets

@@ -78,6 +78,27 @@ describe('privacyLog', () => {
     });
   });
 
+  it('redacts tokens and credentials in recorded paths', () => {
+    expect(
+      describeRequestUrl(
+        'https://apiv2.monochrome.st/stream/x:secret?s=session',
+      ),
+    ).toMatchObject({
+      host: 'apiv2.monochrome.st',
+      path: '/stream/[REDACTED]',
+      isNetwork: true,
+    });
+    expect(
+      describeRequestUrl(
+        'http://127.0.0.1:9100/stream/aHR0cHM6Ly9leGFtcGxlLmNvbS9hLm1wMz90b2tlbj1zZWNyZXQ',
+      ).path,
+    ).toBe('/stream/[REDACTED]');
+    expect(
+      describeRequestUrl('https://user:pass@example.com/library/track').path,
+    ).toBe('/library/track');
+    expect(describeRequestUrl('https://bad host/token/secret').path).toBe('/');
+  });
+
   it('summarizes hosts with counts and blocked totals', () => {
     recordPrivacyEntry({ host: 'a.test', path: '/1', kind: 'app-api' });
     recordPrivacyEntry({ host: 'b.test', path: '/2', kind: 'app-api' });

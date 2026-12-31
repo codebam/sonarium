@@ -231,18 +231,27 @@ export const buildNativeQueueWindow = (
   const maxAhead = options.maxAhead ?? NATIVE_QUEUE_LOOKAHEAD;
   const proxyOrigin = options.proxyOrigin ?? proxyOriginFor(currentUrl);
   const proxyToken = options.proxyToken ?? proxyTokenFor(currentUrl);
+  const repeatMode = options.repeatMode ?? 'off';
   const linear =
     !(options.shuffleEnabled ?? false) &&
-    (options.repeatMode ?? 'off') !== 'one';
+    repeatMode !== 'one';
+  const repeatAll = linear && repeatMode === 'all';
 
   const entries = [nativeQueueEntry(current, currentUrl)];
   if (!linear || maxAhead <= 0) {
     return { items: entries, startIndex: 0 };
   }
 
+  const seen = new Set<string>([current.id]);
   for (let offset = 1; offset <= maxAhead; offset += 1) {
-    const next = items[currentIndex + offset];
-    if (!next) {
+    const absolute = currentIndex + offset;
+    let next: QueueItem | undefined;
+    if (absolute < items.length) {
+      next = items[absolute];
+    } else if (repeatAll && items.length > 1) {
+      next = items[absolute % items.length];
+    }
+    if (!next || seen.has(next.id)) {
       break;
     }
     const url = playableNativeUrl(
@@ -253,6 +262,7 @@ export const buildNativeQueueWindow = (
     if (!url) {
       break;
     }
+    seen.add(next.id);
     entries.push(nativeQueueEntry(next, url));
   }
 

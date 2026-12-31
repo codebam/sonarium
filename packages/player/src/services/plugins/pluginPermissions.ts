@@ -11,6 +11,15 @@ export const CAPABILITIES = [
   'shell',
   'playback',
   'queue',
+  'providers',
+  'streaming',
+  'metadata',
+  'lyrics',
+  'dashboard',
+  'discovery',
+  'events',
+  'navigation',
+  'views',
   'discord-presence',
 ] as const;
 
@@ -40,8 +49,11 @@ export type PluginCapabilities = {
 export class PluginCapabilityError extends Error {
   readonly code = 'plugin-capability-denied';
 
-  constructor(pluginId: string, capability: string) {
-    super(`plugin ${pluginId} did not declare the ${capability} capability`);
+  constructor(pluginId: string, capability: string, reason?: string) {
+    super(
+      reason ??
+        `plugin ${pluginId} did not declare the ${capability} capability`,
+    );
     this.name = 'PluginCapabilityError';
   }
 }
