@@ -15,7 +15,7 @@ exports[`PlayerBar > (Snapshot) active states render 1`] = `
           class="flex min-w-0 items-center gap-3"
         >
           <div
-            class="border-border bg-muted size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width)"
+            class="border-border size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width) bg-[var(--artwork-placeholder-bg)]"
           >
             <img
               alt=""
@@ -319,7 +319,7 @@ exports[`PlayerBar > (Snapshot) default render 1`] = `
           class="flex min-w-0 items-center gap-3"
         >
           <div
-            class="border-border bg-muted size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width)"
+            class="border-border size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width) bg-[var(--artwork-placeholder-bg)]"
           >
             <img
               alt=""
@@ -615,7 +615,7 @@ exports[`PlayerBar > (Snapshot) long metadata truncation 1`] = `
             class="flex min-w-0 items-center gap-3"
           >
             <div
-              class="border-border bg-muted size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width)"
+              class="border-border size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width) bg-[var(--artwork-placeholder-bg)]"
             >
               <img
                 alt=""
@@ -909,10 +909,10 @@ exports[`PlayerBar > (Snapshot) no artwork fallback 1`] = `
           class="flex min-w-0 items-center gap-3"
         >
           <div
-            class="border-border bg-muted size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width)"
+            class="border-border size-12 shrink-0 overflow-hidden rounded-md border-(length:--border-width) bg-[var(--artwork-placeholder-bg)]"
           >
             <div
-              class="text-muted-foreground flex size-full items-center justify-center"
+              class="flex size-full items-center justify-center text-[var(--artwork-placeholder-icon)]"
               data-testid="player-now-playing-placeholder"
             >
               <svg
