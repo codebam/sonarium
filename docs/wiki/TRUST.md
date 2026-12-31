@@ -32,9 +32,12 @@ for any of them.
 | --- | --- |
 | internet | search, stream and fetch artwork/lyrics from the providers you choose |
 | wake lock | keep playback alive with the screen off |
+| modify audio settings | usb exclusive output / mixer attributes |
 | foreground service (media playback) | the media notification and lock screen controls |
 | notifications | the playback notification on android 13+ |
 | read media audio | only when you scan local music |
+| read external storage | only when you scan local music on android 12 and below |
+| write external storage | legacy downloads export path on android 8.1 |
 | ignore battery optimizations | optional prompt so android does not freeze playback |
 | vibrate | optional haptics |
 
@@ -66,8 +69,8 @@ loopback proxy and its policy checks stay in the path.
 check it:
 
 ```bash
-sha256sum sonarium-1.0.6.apk
-apksigner verify --print-certs sonarium-1.0.6.apk
+sha256sum sonarium-1.0.9.apk
+apksigner verify --print-certs sonarium-1.0.9.apk
 ```
 
 compare the hash with the release page and the certificate with the fingerprint
@@ -87,7 +90,7 @@ installed over adb.
 1. compare the hash with the release page; a modified apk is the real risk
 2. check the signer certificate, not only the file name
 3. build from source if you want zero trust in binaries:
-   see [Building](wiki/Building.md)
+   see [Building](Building.md)
 4. report the exact vendor, version and detection name so it can be submitted
    as a false positive; do not install from a mirror that does not publish a
    hash
