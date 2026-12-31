@@ -308,7 +308,7 @@ class MainActivity : TauriActivity() {
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     val keyCode = event.keyCode
     val mediaAction = PonyKeypadPolicy.mediaAction(keyCode)
-    if (mediaAction != null) {
+    if (mediaAction != null && appWebView != null) {
       if (event.action == KeyEvent.ACTION_DOWN) {
         dispatchMediaAction(mediaAction)
       }
@@ -326,7 +326,7 @@ class MainActivity : TauriActivity() {
           )
           return true
         }
-      } else if (event.action == KeyEvent.ACTION_UP) {
+      } else if (event.action == KeyEvent.ACTION_UP && appWebView != null) {
         return true
       }
     }
