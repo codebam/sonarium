@@ -153,6 +153,34 @@ describe('buildNativeQueueWindow', () => {
     ).toEqual(['a', 'b']);
   });
 
+  it('wraps repeat-all lookahead to the start without duplicating items', () => {
+    const items = [
+      queueItem('a', 'https://cdn.example/a.mp3'),
+      queueItem('b', 'https://cdn.example/b.mp3'),
+      queueItem('c', 'https://cdn.example/c.mp3'),
+    ];
+    const window = buildNativeQueueWindow(
+      items,
+      2,
+      `${origin}/stream/${b64url('https://cdn.example/c.mp3')}`,
+      { repeatMode: 'all', maxAhead: 4 },
+    );
+
+    expect(window?.items.map((item) => item.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('keeps repeat-all on a single-item queue to one entry', () => {
+    const items = [queueItem('a', 'https://cdn.example/a.mp3')];
+    const window = buildNativeQueueWindow(
+      items,
+      0,
+      `${origin}/stream/${b64url('https://cdn.example/a.mp3')}`,
+      { repeatMode: 'all' },
+    );
+
+    expect(window?.items.map((item) => item.id)).toEqual(['a']);
+  });
+
   it('does not guess a proxy for remote lookahead when the current url is direct', () => {
     const items = [queueItem('a'), queueItem('b', 'https://cdn.example/b.mp3')];
 

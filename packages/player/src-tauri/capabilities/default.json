@@ -121,20 +121,6 @@
       ]
     },
     {
-      "identifier": "fs:allow-watch",
-      "allow": [
-        {
-          "path": "$APPDATA/themes"
-        },
-        {
-          "path": "$APPDATA/themes/store"
-        },
-        {
-          "path": "$APPDATA/playlists"
-        }
-      ]
-    },
-    {
       "identifier": "fs:allow-read-file",
       "allow": [
         {

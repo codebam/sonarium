@@ -38,7 +38,6 @@
     "@tauri-apps/plugin-opener": "~2.7.3",
     "@tauri-apps/plugin-os": "~2.4.0",
     "@tauri-apps/plugin-store": "~2.5.1",
-    "@tauri-apps/plugin-upload": "~2.5.0",
     "@types/luxon": "^3.7.6",
     "esbuild-wasm": "^0.28.0",
     "immer": "^11.2.14",

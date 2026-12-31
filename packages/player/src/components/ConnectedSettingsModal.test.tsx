@@ -1,3 +1,5 @@
+import { screen } from '@testing-library/react';
+
 import { registerBuiltInCoreSettings } from '../services/coreSettings';
 import { useSettingsModalStore } from '../stores/settingsModalStore';
 import { resetInMemoryTauriStore } from '../test/utils/inMemoryTauriStore';
@@ -30,8 +32,8 @@ describe('ConnectedSettingsModal', () => {
       'Privacy',
     ]);
     expect(
-      ConnectedSettingsModalWrapper.appTab('shortcuts').element,
-    ).toHaveTextContent('Key Shortcuts');
+      screen.queryByTestId('settings-navigation-item-shortcuts'),
+    ).not.toBeInTheDocument();
     expect(
       ConnectedSettingsModalWrapper.appTab('themes').element,
     ).toHaveTextContent('Themes');

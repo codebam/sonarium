@@ -21,7 +21,11 @@ const apply = (): void => {
   // Battery saver / power-save auto-enables performance mode behavior.
   const enabled =
     Boolean(getSetting(PERFORMANCE_SETTING_ID)) || isNativePowerSave();
-  document.documentElement.dataset.performance = enabled ? 'true' : 'false';
+  const next = enabled ? 'true' : 'false';
+  const root = document.documentElement;
+  if (root.dataset.performance !== next) {
+    root.dataset.performance = next;
+  }
 };
 
 const LOW_RAM_AUTO_KEY = 'sonarium.lowRam.performanceApplied.v1';
@@ -66,7 +70,14 @@ export const initPerformanceMode = (): (() => void) => {
     // The bridge can be unavailable in tests.
   }
   apply();
-  const unsubSettings = useSettingsStore.subscribe(() => apply());
+  const unsubSettings = useSettingsStore.subscribe((state, previous) => {
+    if (
+      Boolean(state.getValue(PERFORMANCE_SETTING_ID)) !==
+      Boolean(previous.getValue(PERFORMANCE_SETTING_ID))
+    ) {
+      apply();
+    }
+  });
 
   // React to battery saver / power-save changes.
   if (typeof document !== 'undefined') {

@@ -19,7 +19,8 @@
       "search": "搜索",
       "loading": "加载中……",
       "retry": "重试",
-      "moreActions": "更多操作"
+      "moreActions": "更多操作",
+      "copy": "复制"
     },
     "errors": {
       "network": "网络错误。请检查你的连接。",
@@ -31,6 +32,20 @@
       "retry": "重试",
       "home": "回到首页",
       "details": "技术详情"
+    },
+    "confirm": {
+      "removeDownload": {
+        "title": "移除下载？",
+        "description": "会从此设备移除“{{title}}”的离线副本。本地文件和播放列表会保留。之后可以重新下载。",
+        "thisSong": "这首歌",
+        "action": "移除下载"
+      },
+      "clearQueue": {
+        "title": "清空队列？",
+        "description_one": "从队列中移除 {{count}} 首曲目？下载和本地文件会保留。",
+        "description_other": "从队列中移除全部 {{count}} 首曲目？下载和本地文件会保留。",
+        "action": "清空队列"
+      }
     }
   },
   "navigation": {
@@ -43,7 +58,9 @@
     "playlists": "播放列表",
     "history": "历史记录",
     "lyrics": "歌词",
-    "sources": "音源"
+    "sources": "音源",
+    "collapseSidebar": "收起侧边栏",
+    "expandSidebar": "展开侧边栏"
   },
   "history": {
     "title": "历史记录",
@@ -80,6 +97,10 @@
         "last12Months": "最近12个月",
         "allTime": "全部时间"
       }
+    },
+    "recovery": {
+      "title": "收听历史记录已重置",
+      "description": "无法读取历史记录数据库，因此 Sonarium 新建了一个数据库。损坏的文件保留在 {{path}}。"
     }
   },
   "sources": {
@@ -133,7 +154,7 @@
     "exportM3u8": "Export as M3U/M3U8",
     "add": "添加",
     "delete": "删除播放列表",
-    "deleteConfirm": "你确定要删除该播放列表吗？",
+    "deleteConfirm": "删除此播放列表？已下载的歌曲和本地文件会保留。",
     "play": "播放",
     "addToQueue": "添加到队列",
     "saveLocally": "保存到本地",
@@ -213,7 +234,8 @@
       "choose": "Use this cover",
       "selected": "Selected cover",
       "reset": "Use track artwork"
-    }
+    },
+    "import": "导入播放列表"
   },
   "search": {
     "title": "搜索",
@@ -242,7 +264,8 @@
     "empty-state-action": "浏览插件",
     "start-title": "Search for music",
     "start-description": "Type an artist, album or track in the search bar above.",
-    "failedStrictOffline": "Strict offline mode is on. Turn it off in Preferences → Privacy to search online."
+    "failedStrictOffline": "Strict offline mode is on. Turn it off in Preferences → Privacy to search online.",
+    "clear": "清除搜索"
   },
   "artist": {
     "title": "艺术家",
@@ -533,7 +556,7 @@
       },
       "shuffleMode": {
         "title": "Shuffle mode",
-        "description": "How shuffled queues are ordered. Explore favors tracks you listen to less, balanced sits between the two."
+        "description": "设置打乱后队列的排序方式。随机忽略播放次数。均衡会混合播放次数，探索会优先推荐听得较少的曲目，智能随机播放会添加相关推荐，同时保留你自己的曲目优先。无论哪种模式，最近播放过的曲目都会排在后面。"
       },
       "replayGain": {
         "title": "ReplayGain",
@@ -554,6 +577,18 @@
       "nativeAudio": {
         "title": "Native audio engine",
         "description": "Play audio with the native Media3 engine instead of the WebView. Background playback, audio focus and system controls use the native player. Android only."
+      },
+      "shuffle": {
+        "title": "随机播放",
+        "description": "以打乱的顺序播放队列，并保留当前曲目。"
+      },
+      "usbExclusive": {
+        "title": "独占 USB 输出",
+        "description": "可选的 AudioTrack 直接输出，固定到 USB DAC，并在 DAC 支持时使用 Android 14 bit-perfect 混音器属性。绕过 Sonarium DSP，并自动回退到 Android 混音器。"
+      },
+      "usbPreferredDevice": {
+        "title": "首选 USB DAC",
+        "description": "用于独占 USB 输出的 AudioDeviceInfo ID。留空时选择第一个已连接的 USB DAC。"
       }
     },
     "history": {
@@ -561,6 +596,15 @@
       "enabled": {
         "title": "记录收听历史",
         "description": "在本地保存你播放过的音乐记录。"
+      },
+      "retentionDays": {
+        "title": "历史记录保留时长",
+        "description": "启动时以及更改此选项时，会删除早于所选时段的播放记录。默认永久保留。",
+        "keepForever": "永久保留",
+        "keep30": "30 天",
+        "keep90": "90 天",
+        "keep180": "180 天",
+        "keep365": "1 年"
       }
     },
     "layout": {
@@ -611,9 +655,9 @@
       }
     },
     "offlineCache": {
-      "summary_one": "Offline cache: {{count}} downloaded song",
-      "summary_other": "Offline cache: {{count}} downloaded songs",
-      "clear": "Clear offline downloads"
+      "summary_one": "离线下载：{{count}} 首已保存歌曲",
+      "summary_other": "离线下载：{{count}} 首已保存歌曲",
+      "clear": "清除下载"
     },
     "backup": {
       "title": "encrypted backup",
@@ -644,12 +688,33 @@
       "system": "System",
       "light": "Light",
       "dark": "Dark",
-      "random": "Fully random",
-      "explore": "Explore",
-      "balanced": "Balanced",
+      "random": "随机",
+      "explore": "探索",
+      "balanced": "均衡",
       "off": "Off",
       "trackGain": "Track gain",
-      "albumGain": "Album gain"
+      "albumGain": "Album gain",
+      "smartShuffle": "智能随机播放"
+    },
+    "storage": {
+      "title": "存储",
+      "description": "缓存数据可以重新生成。下载、本地文件、历史记录和插件属于你的数据，会保留在原处。",
+      "cache": "缓存",
+      "cacheHint": "WebView 和封面缓存，超过 64 MB 时自动清理。",
+      "clearCache": "清除缓存",
+      "clearing": "正在清除……",
+      "userFilesTitle": "你的数据",
+      "userFilesHint": "清除缓存不会移除这些内容。",
+      "downloads": "下载",
+      "localFiles": "本地文件",
+      "localFilesUnavailable": "不可用",
+      "history": "历史记录",
+      "plugins": "插件",
+      "loading": "正在计算……",
+      "error": "无法读取存储占用。",
+      "retry": "重试",
+      "cleared": "缓存已清除",
+      "clearedDetail": "应用会在需要时重新下载封面和提供商数据。"
     }
   },
   "queue": {
@@ -750,7 +815,48 @@
     "streamedReplayGainNote": "Streamed ReplayGain only appears when the provider supplies a reliable tag. Local files and finished downloads read their tags directly.",
     "unknown": "unknown",
     "noTag": "no tag",
-    "system": "system"
+    "system": "system",
+    "bluetooth": "Bluetooth",
+    "bluetoothProfile": "Bluetooth 配置文件",
+    "bluetoothMaxRate": "Bluetooth 最高码率",
+    "bluetoothNote": "Android 会协商 Bluetooth 编解码器（SBC、AAC、aptX 或 LDAC），并由 Android 混音器传输音频流。Sonarium 会显示输出路径和设备支持的速率，但不控制 LDAC 模式，也不声称通过 Bluetooth 实现 bit-perfect 输出。",
+    "outputPathBluetooth": "Bluetooth 音频（Android 混音器，非独占）",
+    "usbExclusive": "独占 USB 输出",
+    "usbDevice": "USB DAC",
+    "usbDeviceAuto": "自动",
+    "usbExclusiveNote": "可选。将 Media3 的原生 AudioTrack 固定到所选 USB DAC，并在 DAC 支持时按解码采样率请求 Android 14 bit-perfect 混音器属性。会绕过 Sonarium DSP、ReplayGain、前置放大和速度调整。自动回退到 Android 混音器。不支持 DSD/DSF/DFF。",
+    "usbUnavailable": {
+      "ready": "就绪",
+      "no_dac": "连接 USB DAC 以启用独占输出。",
+      "requires_android_14": "独占输出需要 Android 14 或更高版本。",
+      "mixer_unsupported": "此 USB DAC 未声明支持 Android 14 bit-perfect 混音器格式。",
+      "unavailable": "无法获取音频输出详情。"
+    },
+    "outputPath": "输出路径",
+    "outputPathMixer": "Android 混音器（非独占）",
+    "outputPathExclusive": "独占 USB（bit-perfect 混音器）",
+    "bitPerfectMixer": "Bit-perfect 混音器",
+    "bitPerfectMixerActive": "已启用",
+    "bitPerfectMixerFallback": "回退",
+    "exclusiveFormat": "独占格式",
+    "sampleRateNotMatched": "采样率不匹配",
+    "usbFallback": "回退",
+    "usbFallbackReasons": {
+      "none": "无",
+      "disabled": "已禁用",
+      "no_usb_dac": "未连接 USB DAC",
+      "requires_android_14": "需要 Android 14",
+      "mixer_format_unsupported": "DAC 不支持该解码格式",
+      "dsd_unsupported": "不支持 DSD/DSF/DFF",
+      "passthrough_unsupported": "不支持 passthrough/offload",
+      "mixer_attributes_rejected": "DAC 拒绝了 bit-perfect 混音器属性",
+      "preferred_device_rejected": "无法固定 USB DAC",
+      "sample_rate_mismatch": "AudioTrack 采样率不匹配",
+      "audio_track_failed": "AudioTrack 失败，改用 Android 混音器",
+      "unknown": "未知"
+    },
+    "dsdSupport": "DSD",
+    "dsdUnsupported": "不支持"
   },
   "playerBar": {
     "noTrackPlaying": "没有正在播放的曲目",
@@ -761,7 +867,8 @@
     "repeatAll": "循环播放：全部",
     "repeatOne": "循环播放：单曲",
     "discoveryOn": "音乐发现：开",
-    "discoveryOff": "音乐发现：关"
+    "discoveryOff": "音乐发现：关",
+    "shuffleOnWithMode": "随机播放：开（{{mode}}）"
   },
   "lyrics": {
     "nothingPlaying": "当前没有播放内容",
@@ -927,7 +1034,9 @@
       "clearQueue": "Clear queue",
       "skipBack": "Skip back {{seconds}} seconds",
       "skipForward": "Skip forward {{seconds}} seconds",
-      "dismissNowPlaying": "Dismiss Now Playing"
+      "dismissNowPlaying": "Dismiss Now Playing",
+      "openNowPlaying": "打开正在播放：{{title}}，{{artist}}",
+      "hideLyrics": "隐藏实时歌词栏"
     },
     "tabs": {
       "player": "Player",
@@ -978,7 +1087,9 @@
       "lyricsSourcesEmpty": "The lyrics sources did not return a result.",
       "playSongForLyrics": "Play a song to pull synced lyrics automatically.",
       "saveCount": "Save ({{count}})",
-      "nowPlayingSections": "Now playing sections"
+      "nowPlayingSections": "Now playing sections",
+      "openLyrics": "打开完整同步歌词",
+      "seek": "播放位置"
     },
     "streamPicker": {
       "title": "Switch audio stream",
@@ -1019,7 +1130,7 @@
       "songCount_one": "{{count}} song",
       "songCount_other": "{{count}} songs",
       "clearAllTitle": "Clear all downloads?",
-      "clearAllDescription": "Every downloaded song is removed from this device. You can download them again later."
+      "clearAllDescription": "所有已下载的歌曲都会从此设备移除。本地文件和播放列表会保留。之后可以重新下载。"
     },
     "dkma": {
       "title": "Keep background playback alive",

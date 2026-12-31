@@ -19,7 +19,8 @@
       "search": "Поиск",
       "loading": "Загрузка...",
       "retry": "Повторить",
-      "moreActions": "Ещё действия"
+      "moreActions": "Ещё действия",
+      "copy": "Копировать"
     },
     "errors": {
       "network": "Ошибка сети. Проверьте подключение.",
@@ -31,6 +32,20 @@
       "retry": "Попробовать снова",
       "home": "На главную",
       "details": "Технические подробности"
+    },
+    "confirm": {
+      "removeDownload": {
+        "title": "Удалить загрузку?",
+        "description": "Удаляет офлайн-копию «{{title}}» с этого устройства. Локальные файлы и плейлисты сохранятся. Позже можно скачать её снова.",
+        "thisSong": "этот трек",
+        "action": "Удалить загрузку"
+      },
+      "clearQueue": {
+        "title": "Очистить очередь?",
+        "description_one": "Удалить {{count}} трек из очереди? Загрузки и локальные файлы сохранятся.",
+        "description_other": "Удалить все треки из очереди ({{count}})? Загрузки и локальные файлы сохранятся.",
+        "action": "Очистить очередь"
+      }
     }
   },
   "navigation": {
@@ -43,7 +58,9 @@
     "playlists": "Плейлисты",
     "history": "История",
     "lyrics": "Тексты песен",
-    "sources": "Источники"
+    "sources": "Источники",
+    "collapseSidebar": "Свернуть боковую панель",
+    "expandSidebar": "Развернуть боковую панель"
   },
   "history": {
     "title": "История",
@@ -80,12 +97,16 @@
         "last12Months": "За 12 месяцев",
         "allTime": "За всё время"
       }
+    },
+    "recovery": {
+      "title": "История прослушивания сброшена",
+      "description": "Не удалось прочитать базу данных истории, поэтому Sonarium создал новую. Повреждённый файл сохранён по пути {{path}}."
     }
   },
   "sources": {
     "title": "Источники",
     "streaming": "Трансляция",
-    "streamingDescription": "Источники трансляции проигрывают аудио. Когда вы включаете трек, источник трансляции находит и воспроизводить аудио.",
+    "streamingDescription": "Источники трансляции проигрывают аудио. Когда вы включаете трек, источник трансляции находит и воспроизводит аудио.",
     "metadata": "Метаданные",
     "metadataDescription": "Источники метаданных предоставляют информацию об исполнителях, альбомах и треках. Результаты поиска, страницы исполнителей и детали альбома Sonarium получает из активного источника метаданных.",
     "dashboard": "Панель",
@@ -152,7 +173,7 @@
       "close": "Скрыть"
     },
     "delete": "Удалить плейлист",
-    "deleteConfirm": "Вы уверены, что хотите удалить плейлист?",
+    "deleteConfirm": "Удалить этот плейлист? Скачанные треки и локальные файлы сохранятся.",
     "play": "Воспроизвести",
     "addToQueue": "Добавить в очередь",
     "saveLocally": "Сохранить локально",
@@ -219,7 +240,8 @@
       "choose": "Use this cover",
       "selected": "Selected cover",
       "reset": "Use track artwork"
-    }
+    },
+    "import": "Импортировать плейлист"
   },
   "search": {
     "title": "Поиск",
@@ -248,7 +270,8 @@
     "empty-state-action": "Просмотреть плагины",
     "start-title": "Search for music",
     "start-description": "Type an artist, album or track in the search bar above.",
-    "failedStrictOffline": "Strict offline mode is on. Turn it off in Preferences → Privacy to search online."
+    "failedStrictOffline": "Strict offline mode is on. Turn it off in Preferences → Privacy to search online.",
+    "clear": "Очистить поиск"
   },
   "artist": {
     "title": "Исполнитель",
@@ -539,7 +562,7 @@
       },
       "shuffleMode": {
         "title": "Shuffle mode",
-        "description": "How shuffled queues are ordered. Explore favors tracks you listen to less, balanced sits between the two."
+        "description": "Как упорядочиваются перемешанные очереди. Случайно игнорирует число прослушиваний. Сбалансированно смешивает их, Обзор отдаёт приоритет реже прослушиваемым трекам, а Умное перемешивание добавляет похожие рекомендации, оставляя ваши треки в начале. Недавно прослушанные треки сдвигаются назад в любом режиме."
       },
       "replayGain": {
         "title": "ReplayGain",
@@ -560,6 +583,18 @@
       "nativeAudio": {
         "title": "Native audio engine",
         "description": "Play audio with the native Media3 engine instead of the WebView. Background playback, audio focus and system controls use the native player. Android only."
+      },
+      "shuffle": {
+        "title": "Перемешивание",
+        "description": "Воспроизводит очередь в случайном порядке и сохраняет текущий трек."
+      },
+      "usbExclusive": {
+        "title": "Эксклюзивный вывод через USB",
+        "description": "Опциональный прямой вывод AudioTrack, привязанный к USB DAC, с атрибутами микшера bit-perfect Android 14, если DAC их поддерживает. Обходит DSP Sonarium и автоматически возвращается к микшеру Android."
+      },
+      "usbPreferredDevice": {
+        "title": "Предпочитаемый USB DAC",
+        "description": "Идентификатор AudioDeviceInfo для эксклюзивного USB-вывода. Пустое значение выбирает первый подключённый USB DAC."
       }
     },
     "history": {
@@ -567,6 +602,15 @@
       "enabled": {
         "title": "Сохранять историю прослушивания",
         "description": "Хранение локального списка прослушанных треков."
+      },
+      "retentionDays": {
+        "title": "Хранение истории",
+        "description": "Удаляет записи старше выбранного периода при запуске и при изменении этой настройки. По умолчанию история хранится бессрочно.",
+        "keepForever": "Хранить бессрочно",
+        "keep30": "30 дней",
+        "keep90": "90 дней",
+        "keep180": "180 дней",
+        "keep365": "1 год"
       }
     },
     "layout": {
@@ -617,9 +661,9 @@
       }
     },
     "offlineCache": {
-      "summary_one": "Offline cache: {{count}} downloaded song",
-      "summary_other": "Offline cache: {{count}} downloaded songs",
-      "clear": "Clear offline downloads"
+      "summary_one": "Офлайн-загрузки: {{count}} сохранённый трек",
+      "summary_other": "Офлайн-загрузки: {{count}} сохранённых треков",
+      "clear": "Очистить загрузки"
     },
     "backup": {
       "title": "encrypted backup",
@@ -650,12 +694,33 @@
       "system": "System",
       "light": "Light",
       "dark": "Dark",
-      "random": "Fully random",
-      "explore": "Explore",
-      "balanced": "Balanced",
+      "random": "Случайно",
+      "explore": "Обзор",
+      "balanced": "Сбалансированно",
       "off": "Off",
       "trackGain": "Track gain",
-      "albumGain": "Album gain"
+      "albumGain": "Album gain",
+      "smartShuffle": "Умное перемешивание"
+    },
+    "storage": {
+      "title": "Хранилище",
+      "description": "Кэшированные данные можно восстановить. Загрузки, локальные файлы, история и плагины относятся к вашим данным и остаются на месте.",
+      "cache": "Кэш",
+      "cacheHint": "Кэш WebView и обложек, автоматически ограничивается 64 МБ.",
+      "clearCache": "Очистить кэш",
+      "clearing": "Очистка…",
+      "userFilesTitle": "Ваши данные",
+      "userFilesHint": "Не удаляется при очистке кэша.",
+      "downloads": "Загрузки",
+      "localFiles": "Локальные файлы",
+      "localFilesUnavailable": "Недоступно",
+      "history": "История",
+      "plugins": "Плагины",
+      "loading": "Подсчёт…",
+      "error": "Не удалось определить использование хранилища.",
+      "retry": "Повторить",
+      "cleared": "Кэш очищен",
+      "clearedDetail": "Приложение снова загрузит обложки и данные провайдеров, когда они понадобятся."
     }
   },
   "queue": {
@@ -756,7 +821,48 @@
     "streamedReplayGainNote": "Streamed ReplayGain only appears when the provider supplies a reliable tag. Local files and finished downloads read their tags directly.",
     "unknown": "unknown",
     "noTag": "no tag",
-    "system": "system"
+    "system": "system",
+    "bluetooth": "Bluetooth",
+    "bluetoothProfile": "Профиль Bluetooth",
+    "bluetoothMaxRate": "Максимальный битрейт Bluetooth",
+    "bluetoothNote": "Android согласовывает кодек Bluetooth (SBC, AAC, aptX или LDAC), а поток передаёт микшер Android. Sonarium показывает маршрут и поддерживаемый устройством битрейт, но не управляет режимом LDAC и не заявляет о выводе bit-perfect по Bluetooth.",
+    "outputPathBluetooth": "Bluetooth-аудио (микшер Android, не эксклюзивный)",
+    "usbExclusive": "Эксклюзивный вывод через USB",
+    "usbDevice": "USB DAC",
+    "usbDeviceAuto": "Авто",
+    "usbExclusiveNote": "Опционально. Привязывает нативный AudioTrack Media3 к выбранному USB DAC и запрашивает атрибуты микшера bit-perfect Android 14 на декодированной частоте дискретизации, если DAC их поддерживает. Обходит DSP Sonarium, ReplayGain, предусиление и изменение скорости. Автоматически возвращается к микшеру Android. DSD/DSF/DFF не поддерживается.",
+    "usbUnavailable": {
+      "ready": "Готово",
+      "no_dac": "Подключите USB DAC, чтобы включить эксклюзивный вывод.",
+      "requires_android_14": "Для эксклюзивного вывода нужен Android 14 или новее.",
+      "mixer_unsupported": "Этот USB DAC не заявляет формат микшера bit-perfect для Android 14.",
+      "unavailable": "Сведения о звуковом выводе недоступны."
+    },
+    "outputPath": "Путь вывода",
+    "outputPathMixer": "Микшер Android (не эксклюзивный)",
+    "outputPathExclusive": "Эксклюзивный USB (микшер bit-perfect)",
+    "bitPerfectMixer": "Микшер bit-perfect",
+    "bitPerfectMixerActive": "активен",
+    "bitPerfectMixerFallback": "резервный",
+    "exclusiveFormat": "Эксклюзивный формат",
+    "sampleRateNotMatched": "несовпадение частоты",
+    "usbFallback": "Резервный",
+    "usbFallbackReasons": {
+      "none": "нет",
+      "disabled": "отключено",
+      "no_usb_dac": "USB DAC не подключён",
+      "requires_android_14": "требуется Android 14",
+      "mixer_format_unsupported": "декодированный формат не поддерживается DAC",
+      "dsd_unsupported": "DSD/DSF/DFF не поддерживается",
+      "passthrough_unsupported": "passthrough/offload не поддерживается",
+      "mixer_attributes_rejected": "DAC отклонил атрибуты микшера bit-perfect",
+      "preferred_device_rejected": "не удалось привязать USB DAC",
+      "sample_rate_mismatch": "частота дискретизации AudioTrack не совпала",
+      "audio_track_failed": "Сбой AudioTrack, используется микшер Android",
+      "unknown": "неизвестно"
+    },
+    "dsdSupport": "DSD",
+    "dsdUnsupported": "не поддерживается"
   },
   "playerBar": {
     "noTrackPlaying": "Трек не воспроизводится",
@@ -767,7 +873,8 @@
     "repeatAll": "Повтор: всё",
     "repeatOne": "Повтор: один трек",
     "discoveryOn": "Обнаружение: вкл.",
-    "discoveryOff": "Обнаружение: выкл."
+    "discoveryOff": "Обнаружение: выкл.",
+    "shuffleOnWithMode": "Перемешивание: вкл. ({{mode}})"
   },
   "lyrics": {
     "nothingPlaying": "Ничего не играет",
@@ -937,7 +1044,9 @@
       "clearQueue": "Clear queue",
       "skipBack": "Skip back {{seconds}} seconds",
       "skipForward": "Skip forward {{seconds}} seconds",
-      "dismissNowPlaying": "Dismiss Now Playing"
+      "dismissNowPlaying": "Dismiss Now Playing",
+      "openNowPlaying": "Открыть текущее воспроизведение: {{title}} ({{artist}})",
+      "hideLyrics": "Скрыть панель живых текстов"
     },
     "tabs": {
       "player": "Player",
@@ -988,7 +1097,9 @@
       "lyricsSourcesEmpty": "The lyrics sources did not return a result.",
       "playSongForLyrics": "Play a song to pull synced lyrics automatically.",
       "saveCount": "Save ({{count}})",
-      "nowPlayingSections": "Now playing sections"
+      "nowPlayingSections": "Now playing sections",
+      "openLyrics": "Открыть полный синхронизированный текст",
+      "seek": "Позиция воспроизведения"
     },
     "streamPicker": {
       "title": "Switch audio stream",
@@ -1029,7 +1140,7 @@
       "songCount_one": "{{count}} song",
       "songCount_other": "{{count}} songs",
       "clearAllTitle": "Clear all downloads?",
-      "clearAllDescription": "Every downloaded song is removed from this device. You can download them again later."
+      "clearAllDescription": "Все скачанные треки удаляются с этого устройства. Локальные файлы и плейлисты останутся. Вы сможете скачать их снова позже."
     },
     "dkma": {
       "title": "Keep background playback alive",

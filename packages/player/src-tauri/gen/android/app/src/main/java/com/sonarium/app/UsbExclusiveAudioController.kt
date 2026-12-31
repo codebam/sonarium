@@ -151,6 +151,7 @@ class UsbExclusiveAudioController(
         currentSourceIsDsd = dsd
         val current = status
         if (dsd && current.requested && selectedPlan.exclusiveEligible) {
+          clearPreferredMixerAttributesLocked()
           status = current.copy(
             mode = "android_mixer",
             exclusiveActive = false,
@@ -166,7 +167,11 @@ class UsbExclusiveAudioController(
         } else if (!dsd && current.fallbackReason == UsbFallbackReason.DSD_SOURCE_UNSUPPORTED.wireValue) {
           status = current.copy(
             dsdSource = false,
-            fallbackReason = UsbFallbackReason.NONE.wireValue,
+            fallbackReason = if (selectedPlan.exclusiveEligible) {
+              UsbFallbackReason.NONE.wireValue
+            } else {
+              selectedPlan.fallbackReason.wireValue
+            },
           )
         } else {
           status = current.copy(dsdSource = dsd)
@@ -308,6 +313,10 @@ class UsbExclusiveAudioController(
       return
     }
 
+    // The active device or request changed (or exclusive was not yet active):
+    // release any mixer attributes pinned to the previous track/device before
+    // rebuilding the plan, otherwise a stale pin can outlive the selection.
+    clearPreferredMixerAttributesLocked()
     status = UsbExclusiveStatus(
       requested = true,
       apiLevel = Build.VERSION.SDK_INT,
@@ -464,6 +473,11 @@ class UsbExclusiveAudioController(
     }.getOrDefault(false)
 
     if (!accepted || !isPreferredBitPerfect(platformAttrs, device, config)) {
+      if (accepted) {
+        // The request was accepted but did not stick as bit-perfect; clear it
+        // so the fallback track does not inherit an unverified pin.
+        clearActiveMixerForDevice(device, platformAttrs)
+      }
       markFallback(UsbFallbackReason.MIXER_ATTRIBUTES_REJECTED, plan)
       return defaultAudioTrack(config, audioAttributes, audioSessionId, context)
     }

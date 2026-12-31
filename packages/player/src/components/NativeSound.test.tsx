@@ -436,6 +436,59 @@ describe('NativeSound', () => {
     expect(items.map((item) => item.id)).toEqual(['b']);
   });
 
+  it('does not rebuild or re-seek when the same source gets a new object', () => {
+    render(<Harness />);
+    expect(bridge.playbackSetQueue).toHaveBeenCalledTimes(1);
+    bridge.playbackSetQueue.mockClear();
+    bridge.playbackSeek.mockClear();
+    bridge.playbackPlay.mockClear();
+
+    act(() => {
+      useSoundStore.setState({ src: { ...currentSrc } });
+    });
+
+    expect(bridge.playbackSetQueue).not.toHaveBeenCalled();
+    expect(bridge.playbackSeek).not.toHaveBeenCalled();
+    expect(bridge.playbackPlay).not.toHaveBeenCalled();
+  });
+
+  it('ignores a duplicate track-changed event without swallowing the next end', () => {
+    const onEnd = vi.fn();
+    render(<Harness onEnd={onEnd} />);
+    act(() => {
+      window.__NUCLEAR_NATIVE_PLAYBACK__?.({ type: 'ready' });
+      window.__NUCLEAR_NATIVE_PLAYBACK__?.({
+        type: 'track-changed',
+        index: 0,
+        mediaId: 'a',
+        positionMs: 0,
+      });
+      window.__NUCLEAR_NATIVE_PLAYBACK__?.({ type: 'ended' });
+    });
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts native playback after a repeat-in-place end and seek', () => {
+    render(
+      <Harness
+        onEnd={() => {
+          useSoundStore.getState().seekTo(0);
+          useSoundStore.getState().play();
+        }}
+      />,
+    );
+    bridge.playbackSeek.mockClear();
+    bridge.playbackPlay.mockClear();
+
+    act(() => {
+      window.__NUCLEAR_NATIVE_PLAYBACK__?.({ type: 'ready' });
+      window.__NUCLEAR_NATIVE_PLAYBACK__?.({ type: 'ended' });
+    });
+
+    expect(bridge.playbackSeek).toHaveBeenCalledWith(0);
+    expect(bridge.playbackPlay).toHaveBeenCalledTimes(1);
+  });
+
   it('does not reapply the saved start position on queue window resyncs', () => {
     useSoundStore.setState({
       src: { ...currentSrc, startPositionSeconds: 42 },

@@ -60,13 +60,13 @@ const captureSnapshot = (): PositionSnapshot | null =>
   snapshotFromSoundState(useSoundStore.getState());
 
 const writeSnapshot = async (snapshot: PositionSnapshot): Promise<void> => {
-  await store.set(ITEM_ID_KEY, snapshot.itemId);
-  await store.set(POSITION_KEY, snapshot.positionSeconds);
-  if (snapshot.durationSeconds !== null) {
-    await store.set(DURATION_KEY, snapshot.durationSeconds);
-  } else {
-    await store.delete(DURATION_KEY);
-  }
+  await Promise.all([
+    store.set(ITEM_ID_KEY, snapshot.itemId),
+    store.set(POSITION_KEY, snapshot.positionSeconds),
+    snapshot.durationSeconds !== null
+      ? store.set(DURATION_KEY, snapshot.durationSeconds)
+      : store.delete(DURATION_KEY),
+  ]);
   await store.save();
   lastWrittenKey = snapshotKey(snapshot);
 };
@@ -208,15 +208,17 @@ export const restorePlaybackPosition = async (): Promise<boolean> => {
   if (!item) {
     return false;
   }
-  const savedItemId = await store.get<string>(ITEM_ID_KEY);
+  const [savedItemId, position, rawDuration] = await Promise.all([
+    store.get<string>(ITEM_ID_KEY),
+    store.get<number>(POSITION_KEY),
+    store.get<number>(DURATION_KEY),
+  ]);
   if (savedItemId !== item.id) {
     return false;
   }
-  const position = await store.get<number>(POSITION_KEY);
   if (!finiteNonNegative(position)) {
     return false;
   }
-  const rawDuration = await store.get<number>(DURATION_KEY);
   const duration =
     finiteNonNegative(rawDuration) && rawDuration > 0 ? rawDuration : 0;
   const clampedPosition =

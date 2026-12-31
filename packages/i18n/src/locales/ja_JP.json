@@ -19,7 +19,8 @@
       "search": "検索",
       "loading": "読み込み中...",
       "retry": "再試行",
-      "moreActions": "その他の操作"
+      "moreActions": "その他の操作",
+      "copy": "コピー"
     },
     "errors": {
       "network": "ネットワークエラー。接続を確認してください。",
@@ -31,6 +32,20 @@
       "retry": "再試行",
       "home": "ホームへ戻る",
       "details": "技術的な詳細"
+    },
+    "confirm": {
+      "removeDownload": {
+        "title": "ダウンロードを削除しますか？",
+        "description": "このデバイスから「{{title}}」のオフラインコピーを削除します。ローカルファイルとプレイリストは保持されます。後で再びダウンロードできます。",
+        "thisSong": "この曲",
+        "action": "ダウンロードを削除"
+      },
+      "clearQueue": {
+        "title": "キューをクリアしますか？",
+        "description_one": "キューから {{count}} 曲を削除しますか？ダウンロードとローカルファイルは保持されます。",
+        "description_other": "キューから {{count}} 曲すべてを削除しますか？ダウンロードとローカルファイルは保持されます。",
+        "action": "キューをクリア"
+      }
     }
   },
   "navigation": {
@@ -43,7 +58,9 @@
     "playlists": "プレイリスト",
     "history": "履歴",
     "lyrics": "歌詞",
-    "sources": "ソース"
+    "sources": "ソース",
+    "collapseSidebar": "サイドバーを折りたたむ",
+    "expandSidebar": "サイドバーを展開"
   },
   "history": {
     "title": "履歴",
@@ -80,6 +97,10 @@
         "last12Months": "過去12ヶ月",
         "allTime": "全期間"
       }
+    },
+    "recovery": {
+      "title": "再生履歴がリセットされました",
+      "description": "履歴データベースを読み込めなかったため、Sonarium は新しいデータベースを作成しました。破損したファイルは {{path}} に保存されています。"
     }
   },
   "sources": {
@@ -133,7 +154,7 @@
     "exportM3u8": "Export as M3U/M3U8",
     "add": "追加",
     "delete": "プレイリストを削除",
-    "deleteConfirm": "このプレイリストを削除してもよろしいですか？",
+    "deleteConfirm": "このプレイリストを削除しますか？ダウンロードした曲とローカルファイルは保持されます。",
     "play": "再生",
     "addToQueue": "キューに追加",
     "saveLocally": "ローカルに保存",
@@ -213,7 +234,8 @@
       "choose": "Use this cover",
       "selected": "Selected cover",
       "reset": "Use track artwork"
-    }
+    },
+    "import": "プレイリストをインポート"
   },
   "search": {
     "title": "検索",
@@ -242,7 +264,8 @@
     "empty-state-action": "プラグインを探す",
     "start-title": "Search for music",
     "start-description": "Type an artist, album or track in the search bar above.",
-    "failedStrictOffline": "Strict offline mode is on. Turn it off in Preferences → Privacy to search online."
+    "failedStrictOffline": "Strict offline mode is on. Turn it off in Preferences → Privacy to search online.",
+    "clear": "検索をクリア"
   },
   "artist": {
     "title": "アーティスト",
@@ -533,7 +556,7 @@
       },
       "shuffleMode": {
         "title": "Shuffle mode",
-        "description": "How shuffled queues are ordered. Explore favors tracks you listen to less, balanced sits between the two."
+        "description": "シャッフルされたキューの並び順を設定します。ランダムは再生回数を無視します。バランスは再生回数を加味し、エクスプローラーはあまり聴いていない曲を優先し、スマートシャッフルは関連するおすすめを追加しつつ自分の曲を優先します。どのモードでも、最近再生した曲は後ろに移動します。"
       },
       "replayGain": {
         "title": "ReplayGain",
@@ -554,6 +577,18 @@
       "nativeAudio": {
         "title": "Native audio engine",
         "description": "Play audio with the native Media3 engine instead of the WebView. Background playback, audio focus and system controls use the native player. Android only."
+      },
+      "shuffle": {
+        "title": "シャッフル",
+        "description": "キューをシャッフルした順序で再生し、現在の曲を維持します。"
+      },
+      "usbExclusive": {
+        "title": "USB 排他出力",
+        "description": "オプトインの直接 AudioTrack 出力を USB DAC に固定し、DAC が対応している場合は Android 14 の bit-perfect ミキサー属性を使用します。Sonarium の DSP をバイパスし、Android のミキサーに自動的にフォールバックします。"
+      },
+      "usbPreferredDevice": {
+        "title": "優先 USB DAC",
+        "description": "排他 USB 出力に使用する AudioDeviceInfo ID。空欄の場合は最初に接続された USB DAC を選択します。"
       }
     },
     "history": {
@@ -561,6 +596,15 @@
       "enabled": {
         "title": "再生履歴を記録",
         "description": "再生した音楽のローカル記録を保持します。"
+      },
+      "retentionDays": {
+        "title": "履歴の保存期間",
+        "description": "起動時とこの設定の変更時に、選択した期間より古い再生履歴を削除します。既定では永遠に保存します。",
+        "keepForever": "無期限に保存",
+        "keep30": "30 日",
+        "keep90": "90 日",
+        "keep180": "180 日",
+        "keep365": "1 年"
       }
     },
     "layout": {
@@ -611,9 +655,9 @@
       }
     },
     "offlineCache": {
-      "summary_one": "Offline cache: {{count}} downloaded song",
-      "summary_other": "Offline cache: {{count}} downloaded songs",
-      "clear": "Clear offline downloads"
+      "summary_one": "オフラインダウンロード: {{count}} 曲保存",
+      "summary_other": "オフラインダウンロード: {{count}} 曲保存",
+      "clear": "ダウンロードをクリア"
     },
     "backup": {
       "title": "encrypted backup",
@@ -644,12 +688,33 @@
       "system": "System",
       "light": "Light",
       "dark": "Dark",
-      "random": "Fully random",
-      "explore": "Explore",
-      "balanced": "Balanced",
+      "random": "ランダム",
+      "explore": "エクスプローラー",
+      "balanced": "バランス",
       "off": "Off",
       "trackGain": "Track gain",
-      "albumGain": "Album gain"
+      "albumGain": "Album gain",
+      "smartShuffle": "スマートシャッフル"
+    },
+    "storage": {
+      "title": "ストレージ",
+      "description": "キャッシュされたデータは再作成できます。ダウンロード、ローカルファイル、履歴、プラグインはあなたのデータであり、そのまま残ります。",
+      "cache": "キャッシュ",
+      "cacheHint": "WebView とアートワークのキャッシュ。64 MB で自動的に削減されます。",
+      "clearCache": "キャッシュをクリア",
+      "clearing": "クリア中…",
+      "userFilesTitle": "あなたのデータ",
+      "userFilesHint": "キャッシュのクリアでは削除されません。",
+      "downloads": "ダウンロード",
+      "localFiles": "ローカルファイル",
+      "localFilesUnavailable": "利用不可",
+      "history": "履歴",
+      "plugins": "プラグイン",
+      "loading": "計算中…",
+      "error": "ストレージ使用量を読み込めませんでした。",
+      "retry": "再試行",
+      "cleared": "キャッシュをクリアしました",
+      "clearedDetail": "必要に応じてアートワークとプロバイダーデータを再ダウンロードします。"
     }
   },
   "queue": {
@@ -750,7 +815,48 @@
     "streamedReplayGainNote": "Streamed ReplayGain only appears when the provider supplies a reliable tag. Local files and finished downloads read their tags directly.",
     "unknown": "unknown",
     "noTag": "no tag",
-    "system": "system"
+    "system": "system",
+    "bluetooth": "Bluetooth",
+    "bluetoothProfile": "Bluetooth プロファイル",
+    "bluetoothMaxRate": "Bluetooth 最大レート",
+    "bluetoothNote": "Android が Bluetooth コーデック (SBC、AAC、aptX、LDAC) をネゴシエートし、Android のミキサーがストリームを転送します。Sonarium はルートとデバイスが対応するレートを表示しますが、LDAC モードは制御せず、Bluetooth 経由の bit-perfect 出力を保証しません。",
+    "outputPathBluetooth": "Bluetooth オーディオ (Android ミキサー、非排他)",
+    "usbExclusive": "USB 排他出力",
+    "usbDevice": "USB DAC",
+    "usbDeviceAuto": "自動",
+    "usbExclusiveNote": "オプトイン。Media3 のネイティブ AudioTrack を選択した USB DAC に固定し、DAC が対応している場合はデコードされたサンプルレートで Android 14 の bit-perfect ミキサー属性を要求します。Sonarium の DSP、ReplayGain、プリアンプ、再生速度の変更をバイパスします。Android のミキサーに自動的にフォールバックします。DSD/DSF/DFF には対応していません。",
+    "usbUnavailable": {
+      "ready": "準備完了",
+      "no_dac": "USB DAC を接続すると排他出力を有効にできます。",
+      "requires_android_14": "排他出力には Android 14 以降が必要です。",
+      "mixer_unsupported": "この USB DAC は Android 14 の bit-perfect ミキサー形式を通知していません。",
+      "unavailable": "オーディオ出力の詳細を取得できません。"
+    },
+    "outputPath": "出力パス",
+    "outputPathMixer": "Android ミキサー (非排他)",
+    "outputPathExclusive": "USB 排他 (bit-perfect ミキサー)",
+    "bitPerfectMixer": "Bit-perfect ミキサー",
+    "bitPerfectMixerActive": "有効",
+    "bitPerfectMixerFallback": "フォールバック",
+    "exclusiveFormat": "排他フォーマット",
+    "sampleRateNotMatched": "レート不一致",
+    "usbFallback": "フォールバック",
+    "usbFallbackReasons": {
+      "none": "なし",
+      "disabled": "無効",
+      "no_usb_dac": "USB DAC が接続されていません",
+      "requires_android_14": "Android 14 が必要",
+      "mixer_format_unsupported": "デコードされたフォーマットが DAC で非対応",
+      "dsd_unsupported": "DSD/DSF/DFF は非対応",
+      "passthrough_unsupported": "パススルー/オフロードは非対応",
+      "mixer_attributes_rejected": "DAC が bit-perfect ミキサー属性を拒否",
+      "preferred_device_rejected": "USB DAC を固定できませんでした",
+      "sample_rate_mismatch": "AudioTrack のサンプルレートが一致しません",
+      "audio_track_failed": "AudioTrack に失敗したため Android ミキサーを使用",
+      "unknown": "不明"
+    },
+    "dsdSupport": "DSD",
+    "dsdUnsupported": "非対応"
   },
   "playerBar": {
     "noTrackPlaying": "再生中のトラックはありません",
@@ -761,7 +867,8 @@
     "repeatAll": "リピート : すべて",
     "repeatOne": "リピート : 1曲",
     "discoveryOn": "ディスカバリー : オン",
-    "discoveryOff": "ディスカバリー : オフ"
+    "discoveryOff": "ディスカバリー : オフ",
+    "shuffleOnWithMode": "シャッフル : オン ({{mode}})"
   },
   "lyrics": {
     "nothingPlaying": "何も再生されていません",
@@ -927,7 +1034,9 @@
       "clearQueue": "Clear queue",
       "skipBack": "Skip back {{seconds}} seconds",
       "skipForward": "Skip forward {{seconds}} seconds",
-      "dismissNowPlaying": "Dismiss Now Playing"
+      "dismissNowPlaying": "Dismiss Now Playing",
+      "openNowPlaying": "再生中を開く: {{artist}} の {{title}}",
+      "hideLyrics": "ライブ歌詞バーを非表示"
     },
     "tabs": {
       "player": "Player",
@@ -978,7 +1087,9 @@
       "lyricsSourcesEmpty": "The lyrics sources did not return a result.",
       "playSongForLyrics": "Play a song to pull synced lyrics automatically.",
       "saveCount": "Save ({{count}})",
-      "nowPlayingSections": "Now playing sections"
+      "nowPlayingSections": "Now playing sections",
+      "openLyrics": "完全な同期歌詞を開く",
+      "seek": "再生位置"
     },
     "streamPicker": {
       "title": "Switch audio stream",
@@ -1019,7 +1130,7 @@
       "songCount_one": "{{count}} song",
       "songCount_other": "{{count}} songs",
       "clearAllTitle": "Clear all downloads?",
-      "clearAllDescription": "Every downloaded song is removed from this device. You can download them again later."
+      "clearAllDescription": "ダウンロードしたすべての曲がこのデバイスから削除されます。ローカルファイルとプレイリストは保持されます。後で再びダウンロードできます。"
     },
     "dkma": {
       "title": "Keep background playback alive",

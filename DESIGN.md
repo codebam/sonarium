@@ -16,7 +16,7 @@ file is the source ui agents read before touching anything.
   screens noisier, it lives in a submenu or ships off by default
 - free, entirely. no accounts, no google play, no microtransactions.
   the degoodled music player crowd is the core audience
-- android first. desktop is the inherited baseline, not the target
+- android only. desktop surfaces are not carried in this app
 
 ## identity
 
@@ -30,8 +30,8 @@ file is the source ui agents read before touching anything.
 ## rules
 
 - blur economy: blur is not part of the identity. no backdrop-filter on
-  chrome, cards, sheets, or navigation. wallpaper frost is desktop-only
-  and opt-in. if a surface needs separation, use tint or a border
+  chrome, cards, sheets, or navigation. wallpaper stays flat behind
+  content, with no frost. if a surface needs separation, use tint or a border
 - touch targets: 44px minimum on phones, extended hit fields instead of
   oversized visuals. visual size and hit size are independent
 - every interactive element presses in on touch (active: mirrors the

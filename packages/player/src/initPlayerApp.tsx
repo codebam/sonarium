@@ -142,6 +142,8 @@ const initThemes = (marketplaceThemes: Promise<void>) =>
 const startBackgroundTasks = () => {
   initPerformanceMode();
   initMobileEnhancements();
+  initHistoryRetention();
+  void initRemoteControl();
   void hydratePluginsFromRegistry().catch((error) => {
     console.error('Plugin hydration failed', error);
   });
@@ -158,23 +160,20 @@ export const initPlayerApp = async (
   const marketplaceThemes = loadMarketplaceThemes().catch(() => {});
 
   await initializeStores().then(() => registerBuiltInCoreSettings());
-  await restorePlaybackPosition();
+  await Promise.all([restorePlaybackPosition(), initNativeOfflineGate()]);
   // A live native service survives WebView/activity recreation; adopt its
   // state instead of mounting a stale disk-restored source.
   restoreNativePlaybackState();
   startPlaybackPositionPersistence();
   startQueuePersistence();
-  await initNativeOfflineGate();
   initCacheControl();
 
   // Nothing below depends on the order of the others, so do not make the
   // phone wait for each IPC round trip in turn.
   await Promise.all([
     initDiscoveryService(),
-    initRemoteControl(),
     initPlaybackEventBridge(),
     initHistoryService(),
-    initHistoryRetention(),
     initLanguage(),
     initThemes(marketplaceThemes),
   ]);

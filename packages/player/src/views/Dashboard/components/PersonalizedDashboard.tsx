@@ -170,17 +170,13 @@ export const PersonalizedDashboard: FC = () => {
   const reducedWork = useReducedWorkMode();
   const { t: tNavigation } = useTranslation('navigation');
   const { t } = useTranslation('dashboard');
-  const {
-    index: playlistIndex,
-    loaded: playlistsLoaded,
-    loadIndex,
-  } = usePlaylistStore();
-  const {
-    tracks: favoriteTracks,
-    artists: favoriteArtists,
-    loaded: favsLoaded,
-    loadFromDisk,
-  } = useFavoritesStore();
+  const playlistIndex = usePlaylistStore((s) => s.index);
+  const playlistsLoaded = usePlaylistStore((s) => s.loaded);
+  const loadIndex = usePlaylistStore((s) => s.loadIndex);
+  const favoriteTracks = useFavoritesStore((s) => s.tracks);
+  const favoriteArtists = useFavoritesStore((s) => s.artists);
+  const favsLoaded = useFavoritesStore((s) => s.loaded);
+  const loadFromDisk = useFavoritesStore((s) => s.loadFromDisk);
 
   const feed = usePersonalizedFeedStore((s) => s.feed);
   const feedLoading = usePersonalizedFeedStore((s) => s.loading);

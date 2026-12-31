@@ -203,20 +203,20 @@ object UsbExclusiveAudioPolicy {
         fallbackReason = UsbFallbackReason.DISABLED,
       )
     }
-    if (isDsdSource) {
-      return UsbExclusiveTrackDecision(
-        useExclusive = false,
-        device = plan.device,
-        mixer = null,
-        fallbackReason = UsbFallbackReason.DSD_SOURCE_UNSUPPORTED,
-      )
-    }
     if (!plan.exclusiveEligible || plan.device == null) {
       return UsbExclusiveTrackDecision(
         useExclusive = false,
         device = plan.device,
         mixer = null,
         fallbackReason = plan.fallbackReason,
+      )
+    }
+    if (isDsdSource) {
+      return UsbExclusiveTrackDecision(
+        useExclusive = false,
+        device = plan.device,
+        mixer = null,
+        fallbackReason = UsbFallbackReason.DSD_SOURCE_UNSUPPORTED,
       )
     }
     if (tunnelingOrOffload) {

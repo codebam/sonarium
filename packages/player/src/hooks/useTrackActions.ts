@@ -7,7 +7,10 @@ import { useQueueActions } from './useQueueActions';
 
 export const useTrackActions = () => {
   const queueActions = useQueueActions();
-  const { isTrackFavorite, addTrack, removeTrack } = useFavoritesStore();
+  useFavoritesStore((state) => state.tracks);
+  const isTrackFavorite = useFavoritesStore((state) => state.isTrackFavorite);
+  const addTrack = useFavoritesStore((state) => state.addTrack);
+  const removeTrack = useFavoritesStore((state) => state.removeTrack);
 
   const playNow = useCallback(
     (track: Track) => queueActions.playNow(track),

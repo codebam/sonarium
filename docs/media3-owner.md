@@ -45,7 +45,11 @@ before/after memory and cpu numbers.
 - delete the web audio dsp graph after the native chain is verified
 
 gates: full playback matrix, 30-minute screen-off soak, bluetooth, usb dac,
-headset buttons, audio focus loss/gain.
+headset buttons, audio focus loss/gain. the native path owns focus in the
+service (`handleAudioFocus=false` on ExoPlayer, manual `AudioFocusPolicy`
+decisions), pauses on local/noisy routes but keeps playing on remote route
+switches, and updates MediaSession metadata on native auto-advance. these
+native/bluetooth focus cases still need device verification.
 
 ### 4. output quality
 

@@ -14,17 +14,19 @@ export const useQueue = () => {
     Boolean(state.getValue('core.playback.shuffle')),
   );
 
-  return useMemo(() => {
-    if (shuffleEnabled && playOrder.length > 0) {
-      const orderedItems = orderQueueItems(items, playOrder);
-      return {
-        items: orderedItems,
-        currentIndex: Math.min(
-          Math.max(0, playCursor),
-          Math.max(0, orderedItems.length - 1),
-        ),
-      };
-    }
-    return { items, currentIndex };
-  }, [items, currentIndex, playOrder, playCursor, shuffleEnabled]);
+  const shuffled = shuffleEnabled && playOrder.length > 0;
+
+  const orderedItems = useMemo(
+    () => (shuffled ? orderQueueItems(items, playOrder) : items),
+    [shuffled, items, playOrder],
+  );
+
+  const orderedIndex = shuffled
+    ? Math.min(Math.max(0, playCursor), Math.max(0, orderedItems.length - 1))
+    : currentIndex;
+
+  return useMemo(
+    () => ({ items: orderedItems, currentIndex: orderedIndex }),
+    [orderedItems, orderedIndex],
+  );
 };

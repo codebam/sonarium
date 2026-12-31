@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -282,6 +283,32 @@ class MainActivity : TauriActivity() {
     appWebView?.onResume()
     appWebView?.resumeTimers()
     appWebView?.requestFocus()
+  }
+
+  override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    // Headset/car media keys normally reach the MediaSession; when no session
+    // is active yet (cold start, foreground app) route them to the same JS
+    // transport handler instead of dropping them.
+    val action = when (keyCode) {
+      KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+      KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+      KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+      KeyEvent.KEYCODE_HEADSETHOOK,
+      -> "toggle"
+      KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+      KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "previous"
+      KeyEvent.KEYCODE_MEDIA_STOP -> "pause"
+      else -> null
+    }
+    val webView = appWebView
+    if (action != null && webView != null) {
+      webView.evaluateJavascript(
+        "(function(){ try { if (window.__NUCLEAR_MEDIA_ACTION__) { window.__NUCLEAR_MEDIA_ACTION__('$action', 0); return true; } } catch (e) {} return false; })()",
+        null,
+      )
+      return true
+    }
+    return super.onKeyDown(keyCode, event)
   }
 
   override fun onPause() {

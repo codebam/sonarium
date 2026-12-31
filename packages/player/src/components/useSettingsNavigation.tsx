@@ -1,7 +1,6 @@
 import {
   ActivityIcon,
   BlocksIcon,
-  KeyboardIcon,
   NewspaperIcon,
   PaletteIcon,
   ScrollTextIcon,
@@ -13,7 +12,6 @@ import { SettingsNavigationSection } from '@nuclearplayer/ui';
 
 import { haptic } from '../services/androidMediaBridge';
 import { useSettingsModalStore } from '../stores/settingsModalStore';
-import { KeyboardShortcuts } from '../views/KeyboardShortcuts';
 import { LibraryHealth } from '../views/LibraryHealth/LibraryHealth';
 import { Logs } from '../views/Logs/Logs';
 import { Plugins } from '../views/Plugins/Plugins';
@@ -53,12 +51,6 @@ const APP_TABS = [
     icon: <ActivityIcon />,
     view: <LibraryHealth />,
   },
-  {
-    id: 'shortcuts',
-    labelKey: 'shortcuts.title',
-    icon: <KeyboardIcon />,
-    view: <KeyboardShortcuts />,
-  },
 ];
 
 type SettingsNavigation = {
@@ -70,13 +62,7 @@ export const useSettingsNavigation = (): SettingsNavigation => {
   const { t } = useTranslation('preferences');
   const { activeItemId, selectItem } = useSettingsModalStore();
   const settingsGroups = useSettingsGroups();
-  const isAndroid =
-    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
-  const visibleAppTabs = isAndroid
-    ? APP_TABS.filter((tab) => tab.id !== 'shortcuts')
-    : APP_TABS;
-
-  const activeTab = visibleAppTabs.find((tab) => tab.id === activeItemId);
+  const activeTab = APP_TABS.find((tab) => tab.id === activeItemId);
   const highlightedItemId = activeItemId ?? settingsGroups[0]?.name ?? null;
   const selectItemWithHaptic = (id: string) => {
     haptic('light');
@@ -101,7 +87,7 @@ export const useSettingsNavigation = (): SettingsNavigation => {
       {
         id: 'app',
         label: t('navigation.app'),
-        items: visibleAppTabs.map((tab) => ({
+        items: APP_TABS.map((tab) => ({
           id: tab.id,
           label: t(tab.labelKey),
           icon: tab.icon,

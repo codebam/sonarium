@@ -4,19 +4,20 @@ maintainer-facing. nothing here is submitted yet. this documents the
 metadata file to add to gitlab.com/fdroid/fdroiddata, the MR steps, and
 the known review risks, so the submission is a copy-paste job.
 
-updated 2026-12-21 on `dev`. **1.0.6 is the current tagged release**
-(`versionName 1.0.6`, `versionCode 1000060`, annotated tag `v1.0.6` cut
-2026-12-21, peeled commit `8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c`).
-the tag exists on GitHub and GitCafe; the GitHub release was published
-2026-12-21T12:08:21Z and the GitCafe release published after verification.
-1.0.5 (`1000050`, released 2026-12-16 on GitHub and GitCafe) is the previous
-release. nothing here is submitted to F-Droid, and F-Droid has not built or
-shipped Sonarium.
+updated 2026-12-31 on `dev`. **1.0.8 is the current tagged release**
+(`versionName 1.0.8`, `versionCode 1000080`, annotated tag `v1.0.8` cut
+2026-12-26, tag object `088dca496a19b9be10ca94e0acf847e1b2385030`, peeled
+commit `5283ac6ebea6b1f90b68c40435b65b7fe35b6fde`). the tag exists on GitHub
+and GitCafe; the GitHub release was published 2026-12-26T13:12:34Z and the
+GitCafe release published after verification. 1.0.7 (`1000070`) and 1.0.6
+(`1000060`, released 2026-12-21) shipped before it; the recipe keeps the 1.0.6
+and 1.0.5 build entries as history. nothing here is submitted to F-Droid, and
+F-Droid has not built or shipped Sonarium.
 
 the app will list on f-droid as **Sonarium** (AutoName). a prerelease
 suffix in a versionName is shown as part of the version string, nothing
-more; 1.0.6 is a stable version. after the initial inclusion, every new tag
-(v1.0.7 and up) is picked up by `AutoUpdateMode: Version` +
+more; 1.0.8 is a stable version. after the initial inclusion, every new tag
+(v1.0.9 and up) is picked up by `AutoUpdateMode: Version` +
 `UpdateCheckMode: Tags`, and appended as a new build entry by the f-droid
 bot, no MR needed.
 
@@ -52,19 +53,25 @@ Description: |-
 RepoType: git
 Repo: https://git.cafe/sonariumapp/sonarium.git
 
-# Recipe status as of 2026-12-21 (dev tree). Nothing is submitted to fdroiddata,
+# Recipe status as of 2026-12-31 (dev tree). Nothing is submitted to fdroiddata,
 # and F-Droid has not built or shipped Sonarium.
 #
-# - Current tagged release: 1.0.6 (v1.0.6 cut 2026-12-21 on GitHub and
-#   GitCafe). v1.0.6 is an annotated tag; the commit below is the peeled tag
-#   commit (`git rev-parse v1.0.6^{}`), not the tag object. Tag object:
-#   de1ebd42dea57c6b8eb885b8339a882e2fdad965; peeled commit:
-#   8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c. The tag exists on both the
-#   GitCafe origin and the GitHub mirror. The GitHub release was published
-#   2026-12-21T12:08:21Z and the GitCafe release published after verification.
-# - Previous release: 1.0.5 (GitHub and GitCafe, 2026-12-16). v1.0.5 is an
-#   annotated tag; the 1.0.5 commit below is the peeled tag commit
-#   (`git rev-parse v1.0.5^{}`), not the tag object.
+# - Current tagged release: 1.0.8 (v1.0.8 cut 2026-12-26 on GitHub and
+#   GitCafe; versionCode 1000080). v1.0.8 is an annotated tag; the commit
+#   below is the peeled tag commit (`git rev-parse v1.0.8^{}`), not the tag
+#   object. Tag object: 088dca496a19b9be10ca94e0acf847e1b2385030; peeled
+#   commit: 5283ac6ebea6b1f90b68c40435b65b7fe35b6fde. The tag exists on both
+#   the GitCafe origin and the GitHub mirror. The GitHub release was published
+#   2026-12-26T13:12:34Z and the GitCafe release published after verification.
+#   The published GitHub/GitCafe APK is sonarium-1.0.8.apk (95,958,338 bytes,
+#   sha256 2b1d67127f2b49b8094f8a091340a0f2b21fdc04e393ec7add009d69c9a4daee).
+# - Recipe history: 1.0.6 (v1.0.6 peeled commit
+#   8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c, tag object
+#   de1ebd42dea57c6b8eb885b8339a882e2fdad965, released 2026-12-21) and 1.0.5
+#   (peeled commit 5130e5fff841e41cc1106f0a000d0a25f00bd3f7, tag object
+#   e90e8becf7df7fa24fc99258ceb8d9541a3920d4, released 2026-12-16) are
+#   kept below as build history. 1.0.7 (versionCode 1000070) shipped between
+#   1.0.6 and 1.0.8; this draft does not carry a separate 1.0.7 entry.
 # - Do not reuse the stale local tags v1.0.6-v1.0.9 from the old fork history;
 #   they were already deleted and must not be recreated or pushed.
 # - Signing lineage: the GitHub/GitCafe release APK is built by
@@ -78,9 +85,34 @@ Repo: https://git.cafe/sonariumapp/sonarium.git
 #   GitHub/GitCafe release key flow.
 # - Reproducibility: byte-identical output is not promised or verified; see
 #   docs/reproducible-builds.md. The recipe pins the tag commit, lockfiles,
-#   node 24, pnpm 12.0.0, tauri-cli 2.13.0 and NDK 28.2.13676358. rustup
-#   stable and some runner tools are not pinned.
+#   node 24, pnpm 12.0.0, tauri-cli 2.13.1 for 1.0.8 (2.13.0 for the older
+#   entries) and NDK 28.2.13676358. rustup stable and some runner tools are
+#   not pinned.
 Builds:
+  - versionName: 1.0.8
+    versionCode: 1000080
+    commit: 5283ac6ebea6b1f90b68c40435b65b7fe35b6fde
+    subdir: packages/player/src-tauri
+    sudo:
+      - apt-get update
+      - apt-get install -y curl ca-certificates gnupg
+      - curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+      - apt-get install -y nodejs
+    output: gen/android/app/build/outputs/apk/universalFoss/release/Sonarium-1.0.8-universalFoss-release.apk
+    build:
+      - export PATH="$HOME/.cargo/bin:$PATH"
+      - export ANDROID_HOME=$$SDK$$
+      - export ANDROID_SDK_ROOT=$$SDK$$
+      - export ANDROID_NDK_HOME=$$NDK$$
+      - export NDK_HOME=$$NDK$$
+      - cd ../../..
+      - corepack pnpm install --frozen-lockfile
+      - corepack pnpm --filter @nuclearplayer/player build:frontend
+      - cd packages/player/src-tauri
+      - rustup target add aarch64-linux-android armv7-linux-androideabi
+      - cargo install --locked tauri-cli --version 2.13.1
+      - cargo tauri android build --apk --target aarch64 armv7 --flavor foss
+    ndk: '28.2.13676358'
   - versionName: 1.0.6
     versionCode: 1000060
     commit: 8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c
@@ -133,40 +165,46 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: packages/player/src-tauri/gen/android/app/tauri.properties|tauri.android.versionCode=(\d+)|.|tauri.android.versionName=([0-9.]+)
-CurrentVersion: 1.0.6
-CurrentVersionCode: 1000060
+CurrentVersion: 1.0.8
+CurrentVersionCode: 1000080
 ```
 
 why the recipe looks the way it does:
 
-- the recipe carries build entries for the current release, 1.0.6, and the
-  previous release, 1.0.5. the old placeholder 1.0.0 entry and the
-  beta.9 / beta.10 history were dropped: they were never submitted or
-  built, the 1.0.0 commit was a placeholder audit commit, and the beta.10
-  entry pinned an annotated tag object instead of a commit. a new
-  fdroiddata submission starts at the current release.
+- the recipe carries build entries for the current release, 1.0.8, and the
+  retained 1.0.6 and 1.0.5 history. 1.0.7 (`1000070`) shipped between 1.0.6
+  and 1.0.8; this draft does not carry a separate 1.0.7 entry. the old
+  placeholder 1.0.0 entry and the beta.9 / beta.10 history were dropped:
+  they were never submitted or built, the 1.0.0 commit was a placeholder
+  audit commit, and the beta.10 entry pinned an annotated tag object instead
+  of a commit. a new fdroiddata submission starts at the current release.
+- `commit` for 1.0.8 is the peeled commit of the annotated `v1.0.8` tag,
+  verified with `git rev-parse v1.0.8^{}`:
+  `5283ac6ebea6b1f90b68c40435b65b7fe35b6fde`. the annotated tag object is
+  `088dca496a19b9be10ca94e0acf847e1b2385030`; the GitCafe origin tag and
+  the GitHub tag both resolve to the same commit. fdroiddata rejects
+  placeholder pins and prefers the full commit hash over a tag name.
 - `commit` for 1.0.6 is the peeled commit of the annotated `v1.0.6` tag,
   verified with `git rev-parse v1.0.6^{}`:
   `8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c`. the annotated tag object is
   `de1ebd42dea57c6b8eb885b8339a882e2fdad965`; the GitCafe origin tag and
   the GitHub tag both resolve to the same commit. the tag is on both
-  remotes. fdroiddata rejects placeholder pins and prefers the full commit
-  hash over a tag name. the 1.0.5 entry keeps the peeled `v1.0.5` commit
+  remotes. the 1.0.5 entry keeps the peeled `v1.0.5` commit
   `5130e5fff841e41cc1106f0a000d0a25f00bd3f7` (tag object
   `e90e8becf7df7fa24fc99258ceb8d9541a3920d4`).
-- `versionCode: 1000060` is read from
+- `versionCode: 1000080` is read from
   `packages/player/src-tauri/tauri.conf.json` (`bundle.android.versionCode`)
-  and `gen/android/app/tauri.properties` at the v1.0.6 tag. the scheme is
+  and `gen/android/app/tauri.properties` at the v1.0.8 tag. the scheme is
   `major * 1000000 + explicit versionCode`, monotonic from the early
   betas (`1000017` beta.9, `1000018` beta.10, `1000019` 1.0.0,
-  `1000050` 1.0.5, `1000060` 1.0.6). the next release must pick a code
-  above `1000060`.
+  `1000050` 1.0.5, `1000060` 1.0.6, `1000070` 1.0.7, `1000080` 1.0.8).
+  the next release must pick a code above `1000080`.
 - `AutoUpdateMode: Version` + `UpdateCheckMode: Tags` follows the
   fdroiddata rule for tag-driven updates (no pattern is used with `Tags`).
   `UpdateCheckData` reads the tracked `tauri.properties` because
   `build.gradle.kts` derives `versionCode` from that file rather than a
   literal, so the default scanner would not find the version. the
-  existing tags are `v1.0.0` through `v1.0.6` on both remotes. stale local
+  existing tags are `v1.0.0` through `v1.0.8` on both remotes. stale local
   tags from the old fork history (Nov 24-26) were deleted; do not recreate
   or reuse them, and do not push them.
 - `subdir: packages/player/src-tauri` is the Gradle/Tauri project root,
@@ -180,10 +218,12 @@ why the recipe looks the way it does:
   `packageManager` field) matches CI and the local build. the nodesource
   sudo block matches how other tauri recipes provision node on the
   buildserver.
-- tauri-cli `2.13.0` is installed from source with
-  `cargo install --locked`. it matches the npm `@tauri-apps/cli` version
-  in `pnpm-lock.yaml` (tauri crate `2.12.7` in `Cargo.lock`). building
-  the cli from source avoids a prebuilt binary fetch.
+- tauri-cli `2.13.1` is installed from source with
+  `cargo install --locked` for the 1.0.8 entry, matching the npm
+  `@tauri-apps/cli` version in `pnpm-lock.yaml` at v1.0.8 (the older 1.0.6
+  and 1.0.5 entries pin `2.13.0`; tauri crate `2.12.7` and tauri-build
+  `2.7.6` in `Cargo.lock`). building the cli from source avoids a prebuilt
+  binary fetch.
 - `--flavor foss` selects the foss distribution flavor defined in the
   committed `gen/android` gradle project (`buildSrc/RustPlugin.kt`
   defines `foss` / `github` distribution flavors). the foss bridge has no
@@ -191,8 +231,9 @@ why the recipe looks the way it does:
   `REQUEST_INSTALL_PACKAGES` permission. no signing env vars are set, so
   the Gradle release build is unsigned and F-Droid signs it with the
   F-Droid key. `outputFileName` in `app/build.gradle.kts` renames the
-  output to `Sonarium-1.0.6-universalFoss-release.apk` (and
-  `Sonarium-1.0.5-universalFoss-release.apk` for the 1.0.5 entry).
+  output to `Sonarium-1.0.8-universalFoss-release.apk` (and
+  `Sonarium-1.0.6-universalFoss-release.apk` /
+  `Sonarium-1.0.5-universalFoss-release.apk` for the older entries).
 - the build is the universal APK with both `arm64-v8a` and `armeabi-v7a`
   (`--target aarch64 armv7`), `minSdk 27`, `targetSdk 36`, `compileSdk 36`.
 - `ndk: 28.2.13676358` is the NDK pinned in
@@ -232,12 +273,12 @@ reproducible build requirements and current status:
   absolute paths). the verifiable chain is commit + lockfiles + toolchain
   + versionName + versionCode + ABI set + signer.
 - for F-Droid, the verifiable inputs are the peeled tag commit, full
-  `pnpm-lock.yaml`/`Cargo.lock`/Gradle wrapper, pinned node/pnpm/tauri-cli,
-  NDK `28.2.13676358`, compile/target/min SDK, and the `universalFoss`
-  output with `arm64-v8a` + `armeabi-v7a`. rustup `stable` is not pinned
-  in the recipe because the release workflow also tracks `stable`; a
-  future reproducibility effort should pin rustc and normalize zip
-  timestamps / `SOURCE_DATE_EPOCH`.
+  `pnpm-lock.yaml`/`Cargo.lock`/Gradle wrapper, pinned node/pnpm/tauri-cli
+  (`2.13.1` for 1.0.8), NDK `28.2.13676358`, compile/target/min SDK, and
+  the `universalFoss` output with `arm64-v8a` + `armeabi-v7a`. rustup
+  `stable` is not pinned in the recipe because the release workflow also
+  tracks `stable`; a future reproducibility effort should pin rustc and
+  normalize zip timestamps / `SOURCE_DATE_EPOCH`.
 - F-Droid signs the output with its own key, so the upstream release-key
   certificate digest cannot be reused for F-Droid. `Binaries:` /
   reproducible-build verification is a separate optional effort once
@@ -271,7 +312,7 @@ needs a gitlab.com account. nothing else.
 4. before the MR: install fdroidserver and run
    `fdroid lint com.sonarium.app` and `fdroid readmeta` against a local
    fdroiddata clone. if you have the buildserver tooling set up, a local
-   `fdroid build com.sonarium.app:1000060` is the only real proof the
+   `fdroid build com.sonarium.app:1000080` is the only real proof the
    recipe works; it is recommended, not yet run.
 5. open a merge request from your fork branch to `fdroid/fdroiddata` master.
    title: `New App: com.sonarium.app`.
@@ -296,13 +337,15 @@ needs a gitlab.com account. nothing else.
    > kotlin glue), so the checkout is gradle-buildable without
    > `tauri android init`.
    >
-   > current version 1.0.6 (versionCode 1000060, annotated tag v1.0.6,
-   > peeled commit 8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c, tag object
-   > de1ebd42dea57c6b8eb885b8339a882e2fdad965); the recipe also keeps the
-   > previous 1.0.5 entry (versionCode 1000050, commit
-   > 5130e5fff841e41cc1106f0a000d0a25f00bd3f7). future tags are picked up
-   > automatically via AutoUpdateMode: Version with UpdateCheckMode: Tags
-   > and UpdateCheckData reading gen/android/app/tauri.properties.
+   > current version 1.0.8 (versionCode 1000080, annotated tag v1.0.8,
+   > tag object 088dca496a19b9be10ca94e0acf847e1b2385030, peeled commit
+   > 5283ac6ebea6b1f90b68c40435b65b7fe35b6fde); the recipe also keeps the
+   > 1.0.6 entry (versionCode 1000060, commit
+   > 8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c) and the 1.0.5 entry
+   > (versionCode 1000050, commit 5130e5fff841e41cc1106f0a000d0a25f00bd3f7).
+   > future tags are picked up automatically via AutoUpdateMode: Version
+   > with UpdateCheckMode: Tags and UpdateCheckData reading
+   > gen/android/app/tauri.properties.
 
 6. what the f-droid bot and reviewers will do: the submission queue
    proposal gets posted, the metadata is linted, and once accepted the
@@ -322,8 +365,8 @@ screenshots are still missing (only the icon exists in
 `fastlane/metadata/android/en-US/images/`). the old repo URL in
 `full_description.txt` is fixed to `https://git.cafe/sonariumapp/sonarium`
 (with the GitHub mirror), and changelogs are present for every released
-versionCode from `CHANGELOG.md` through 1.0.6 (`1000060`). keep the metadata
-in sync before submitting; the 1.0.6 changelog and recipe entry were added
+versionCode from `CHANGELOG.md` through 1.0.8 (`1000080`). keep the metadata
+in sync before submitting; the 1.0.8 recipe entry and changelog were added
 after the tag was cut.
 
 ## 4. known review risks
@@ -338,8 +381,8 @@ after the tag was cut.
   tauri.properties, generated kotlin glue) is the recommended layout:
   f-droid wants the whole project in the repo rather than generated
   mid-build.
-- **android yt-dlp runtime download is not a risk in 1.0.5 or 1.0.6.** the old
-  audit flagged a runtime yt-dlp binary, but at v1.0.5 and v1.0.6
+- **android yt-dlp runtime download is not a risk in 1.0.5, 1.0.6 or 1.0.8.** the old
+  audit flagged a runtime yt-dlp binary, but at v1.0.5, v1.0.6 and v1.0.8
   `ytdlp_ensure_installed` returns `Ok(true)` on Android/iOS and the
   download helpers are compiled only for desktop targets. Android
   extraction uses the Kotlin NewPipeExtractor bridge. if a future change
@@ -375,15 +418,15 @@ after the tag was cut.
   maven / jitpack) are allowed. what is not allowed is downloading or
   linking prebuilt binaries. no other step fetches binaries.
 - **versionName with a prerelease is acceptable.** f-droid keys builds
-  off versionCode, and the version string is displayed as-is. 1.0.6 is a
+  off versionCode, and the version string is displayed as-is. 1.0.8 is a
   stable version; the beta version codes (`1000017`, `1000018`) remain
-  lower than `1000050` and `1000060`. the monotonic
+  lower than `1000050`, `1000060`, `1000070` and `1000080`. the monotonic
   `major * 1000000 + explicit code` scheme is now documented above.
-- **1.0.6 is tagged; nothing is submitted.** `v1.0.6` is an annotated tag
-  on peeled commit `8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c` (tag object
-  `de1ebd42dea57c6b8eb885b8339a882e2fdad965`) on GitHub and GitCafe, and
-  the recipe now carries the 1.0.6 Builds entry, CurrentVersion and
-  versionCode. GitHub release `v1.0.6` was published 2026-12-21T12:08:21Z
+- **1.0.8 is tagged; nothing is submitted.** `v1.0.8` is an annotated tag
+  on peeled commit `5283ac6ebea6b1f90b68c40435b65b7fe35b6fde` (tag object
+  `088dca496a19b9be10ca94e0acf847e1b2385030`) on GitHub and GitCafe, and
+  the recipe carries the 1.0.8 Builds entry, CurrentVersion and
+  versionCode. GitHub release `v1.0.8` was published 2026-12-26T13:12:34Z
   and the GitCafe release published after verification.
 - **foss flavor behavior is enforced in source, not just metadata.** the
   foss bridge is compiled from `gen/android/app/src/foss` and the shared
@@ -392,41 +435,37 @@ after the tag was cut.
 
 ## 5. what was verified for this update
 
-- `git cat-file -t v1.0.6` is `tag`; `git rev-parse v1.0.6` is
-  `de1ebd42dea57c6b8eb885b8339a882e2fdad965` and `git rev-parse v1.0.6^{}` is
-  `8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c` (dev commit, 2026-12-21
-  13:51:10 +0200). `git ls-remote --tags` shows the same tag object and peeled
-  commit on GitCafe `origin` and the GitHub remote.
-- `git cat-file -t v1.0.5` is `tag`; peeled `v1.0.5^{}` is
-  `5130e5fff841e41cc1106f0a000d0a25f00bd3f7`, annotated tag object
-  `e90e8becf7df7fa24fc99258ceb8d9541a3920d4`; `git ls-remote` shows the same
-  commit on GitCafe `origin` and the GitHub tag.
-- the v1.0.6 tag tree has `version: 1.0.6` and
-  `bundle.android.versionCode: 1000060` in `tauri.conf.json`, matching
-  `tauri.properties` and `packages/player/package.json` (`version: 1.0.6`);
-  `pnpm-lock.yaml` pins `@tauri-apps/cli` `2.13.0`, `Cargo.lock` has tauri
+- `git cat-file -t v1.0.8` is `tag`; `git rev-parse v1.0.8` is
+  `088dca496a19b9be10ca94e0acf847e1b2385030` and `git rev-parse v1.0.8^{}` is
+  `5283ac6ebea6b1f90b68c40435b65b7fe35b6fde`. `git ls-remote --tags` shows the
+  same tag object and peeled commit on GitCafe `origin` and the GitHub remote.
+  the 1.0.8 release checklist records the GitHub release published
+  2026-12-26T13:12:34Z with `sonarium-1.0.8.apk` (95,958,338 bytes, sha256
+  `2b1d67127f2b49b8094f8a091340a0f2b21fdc04e393ec7add009d69c9a4daee`) and
+  signer certificate SHA-256
+  `c246983b70bf9958620ee8c2c4432d37909bdb63980ef600652831c3ced349d6`.
+- `git cat-file -t v1.0.6` is `tag`; peeled `v1.0.6^{}` is
+  `8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c` (tag object
+  `de1ebd42dea57c6b8eb885b8339a882e2fdad965`); `git cat-file -t v1.0.5` is
+  `tag`; peeled `v1.0.5^{}` is `5130e5fff841e41cc1106f0a000d0a25f00bd3f7`
+  (tag object `e90e8becf7df7fa24fc99258ceb8d9541a3920d4`).
+- the v1.0.8 tag tree has `version: 1.0.8` and
+  `bundle.android.versionCode: 1000080` in `tauri.conf.json`, matching
+  `tauri.properties` and `packages/player/package.json` (`version: 1.0.8`);
+  `pnpm-lock.yaml` pins `@tauri-apps/cli` `2.13.1`, `Cargo.lock` has tauri
   `2.12.7` and tauri-build `2.7.6`, `.node-version` is `24`, `packageManager`
   is `pnpm@12.0.0`, Gradle wrapper is `8.14.3`.
-- v1.0.6's `ytdlp_ensure_installed` is a no-op on Android/iOS, and the
-  foss bridge has no self-update path; the manifests have no
-  `REQUEST_INSTALL_PACKAGES` permission.
-- the stale local tags from the old fork history (v1.0.6-v1.0.9) were deleted;
-  the real annotated `v1.0.6` tag now points to dev commit
-  `8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c`, not the old fork commit
-  `e9ccde1e31cd688d37856451c06eb1c68b0fabc0`.
-- the YAML metadata file parses with `js-yaml` 4.3.2, and the
-  `UpdateCheckData` regexes extract `1000060` and `1.0.6` from the tracked
-  `tauri.properties`; the embedded YAML in this document is checked to match
-  `fdroid/metadata/com.sonarium.app.yml` byte for byte (2026-12-21).
+- v1.0.8's Android manifests have no `REQUEST_INSTALL_PACKAGES` permission,
+  and the foss bridge has no self-update path; Android extraction still uses
+  the Kotlin NewPipeExtractor bridge and installs no runtime executable.
+- the YAML metadata file parses with `js-yaml`, and the `UpdateCheckData`
+  regexes extract `1000080` and `1.0.8` from the tracked `tauri.properties`;
+  the embedded YAML in this document matches `fdroid/metadata/com.sonarium.app.yml`
+  byte for byte (2026-12-31).
 - the fastlane `full_description.txt` source URL points at the current GitCafe
   repository (GitHub mirror), and changelogs are present from `CHANGELOG.md`
-  for released versionCodes through 1.0.6 (`1000060`); real phone screenshots
+  for released versionCodes through 1.0.8 (`1000080`); real phone screenshots
   are still missing.
-- `gh release view v1.0.6 --repo sonariumapp/sonarium` confirms `v1.0.6` is
-  published (2026-12-21T12:08:21Z) with `sonarium-1.0.6.apk` (95,814,066 bytes,
-  sha256 `4ef96ef5e64983768d2bf8b81a77d3eb4d4cb6805a93caa4a90fa1d1f5923aba`),
-  checksum and manifest; GitCafe publication and Komi Store refresh succeeded.
-  HoloMarket submission failed HTTP 500 after publication.
 - no F-Droid build, no `fdroid lint`, no `fdroid readmeta`, no device or
   buildserver run was performed. nothing is submitted to F-Droid or published
   by F-Droid.

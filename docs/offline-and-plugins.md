@@ -111,7 +111,7 @@ an install is refused unless the registry entry has `version`, `downloadUrl`, an
 
 see [pluginDownloader.ts:13](../packages/player/src/services/plugins/pluginDownloader.ts#L13), [pluginDownloader.ts:27-47](../packages/player/src/services/plugins/pluginDownloader.ts#L27-L47) and [pluginDir.ts:35-52](../packages/player/src/services/plugins/pluginDir.ts#L35-L52). zip extraction uses `mangled_name()` to prevent zip-slip paths escaping the destination ([commands.rs:60-70](../packages/player/src-tauri/src/commands.rs#L60-L70)).
 
-android is store-only. loading a plugin from a local path throws unless the path is inside the managed plugins directory ([pluginStore.tsx:77-86](../packages/player/src/stores/pluginStore.tsx#L77-L86)), and the "add plugin" button is hidden on android ([InstalledPlugins.tsx:42-45](../packages/player/src/views/Plugins/InstalledPlugins.tsx#L42-L45)). the desktop build still allows local development plugins.
+android is store-only. loading a plugin from a local path throws unless the path is inside the managed plugins directory ([pluginStore.tsx:100-114](../packages/player/src/stores/pluginStore.tsx#L100-L114)), and the installed plugins view has no add-plugin button; it only lists installed plugins ([InstalledPlugins.tsx](../packages/player/src/views/Plugins/InstalledPlugins.tsx)).
 
 "no user-supplied code" means no android sideload path. it does not mean plugins are first-party. installed plugins are third-party code from the store.
 

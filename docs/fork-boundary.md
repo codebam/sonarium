@@ -56,7 +56,7 @@ take:
 skip by default:
 
 - desktop-only servers such as mpd, http remote control extras and discord rpc
-- desktop ui such as title bars, window management and keyboard shortcuts
+- desktop ui such as title bars, window management and desktop shortcut settings
 - ai and ml dependencies
 - telemetry of any kind
 - features that add maintenance without making listening better on mobile
@@ -99,6 +99,7 @@ this table records the upstream-facing surfaces that are not part of the android
 | lsp | not present in this tree. no language server client, dependency, setting, route, or source reference. | `grep -rniE '\blsp\b' packages/*/src` returns nothing |
 | windows api | windows mixer and windows media-control platform code were removed from this tree. android media controls live in the kotlin media session service. | [lib.rs](../packages/player/src-tauri/src/lib.rs), [CHANGELOG.md](../CHANGELOG.md) beta.6 |
 | desktop servers | mpd, desktop discord ipc, desktop media controls and desktop window state were removed from this tree. mobile discord rich presence is a separate android binder host plugin that only talks to the installed official discord app. | [lib.rs](../packages/player/src-tauri/src/lib.rs), [DiscordPresenceHost.kt](../packages/player/src-tauri/gen/android/app/src/main/java/com/sonarium/app/DiscordPresenceHost.kt) |
+| keyboard shortcuts settings | removed. the settings app tab and view are gone; runtime shortcut handling stays for hardware keyboards and keypads. | [useSettingsNavigation.tsx](../packages/player/src/components/useSettingsNavigation.tsx), [GlobalShortcuts.tsx](../packages/player/src/shortcuts/GlobalShortcuts.tsx) |
 | peer sync and p2p | removed with the lan sync server and its pairing flow. the remaining `streamingPairingSync` pairs a metadata provider with its streaming provider, not two devices. | [CHANGELOG.md](../CHANGELOG.md) beta.6, [Security-Model.md:12-13](./wiki/Security-Model.md#L12-L13), [streamingPairingSync.ts:8-34](../packages/player/src/services/streamingPairingSync.ts#L8-L34) |
 | spotify account sync | removed. the only remaining spotify reference is a share url builder for a track id, not an account handoff. | [CHANGELOG.md](../CHANGELOG.md) beta.6, [shareService.ts:38-39](../packages/player/src/services/shareService.ts#L38-L39) |
 | stream verification | removed, including the third-party mapping service. no artist, title, or generated author id is sent to it. | [CHANGELOG.md](../CHANGELOG.md) beta.6, [Security-Model.md:14-15](./wiki/Security-Model.md#L14-L15) |

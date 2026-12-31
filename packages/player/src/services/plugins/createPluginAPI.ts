@@ -36,6 +36,11 @@ import {
   type PluginCapabilities,
 } from './pluginPermissions';
 
+// Remember which plugin registered each provider so one plugin cannot hijack
+// another plugin's provider. Host-registered fallbacks (the built-in youtube
+// fallback) are replaceable by the matching plugin.
+const pluginProviderOwners = new Map<string, string>();
+
 export const createPluginProvidersHost = (
   pluginId: string,
   capabilities: PluginCapabilities,
@@ -57,7 +62,15 @@ export const createPluginProvidersHost = (
         const existing = host
           .list()
           .find((candidate) => candidate.id === provider.id);
-        if (existing && !ownProviderIds.has(provider.id)) {
+        const owner = pluginProviderOwners.get(provider.id);
+        const hostFallbackYoutube =
+          provider.id === 'youtube' && provider.kind === 'streaming';
+        if (
+          existing &&
+          !ownProviderIds.has(provider.id) &&
+          ((owner !== undefined && owner !== pluginId) ||
+            (owner === undefined && !hostFallbackYoutube))
+        ) {
           throw new PluginCapabilityError(
             pluginId,
             'providers',
@@ -67,6 +80,7 @@ export const createPluginProvidersHost = (
       }
       const returnedId = host.register(provider);
       ownProviderIds.add(returnedId);
+      pluginProviderOwners.set(returnedId, pluginId);
       return returnedId;
     },
     unregister(providerId: string): boolean {
@@ -79,6 +93,9 @@ export const createPluginProvidersHost = (
         );
       }
       ownProviderIds.delete(providerId);
+      if (pluginProviderOwners.get(providerId) === pluginId) {
+        pluginProviderOwners.delete(providerId);
+      }
       return host.unregister(providerId);
     },
     list<K extends ProviderKind = ProviderKind>(kind?: K) {
@@ -96,6 +113,9 @@ export const createPluginProvidersHost = (
       requireProviders();
       for (const providerId of [...ownProviderIds]) {
         host.unregister(providerId);
+        if (pluginProviderOwners.get(providerId) === pluginId) {
+          pluginProviderOwners.delete(providerId);
+        }
       }
       ownProviderIds.clear();
     },

@@ -125,4 +125,24 @@ describe('nativeDspWiringFor', () => {
       limiterEnabled: false,
     });
   });
+
+  it('falls back to unity for hostile or non-finite replaygain tags', () => {
+    useSettingsStore.setState({
+      values: { [REPLAY_GAIN_SETTING_KEY]: 'track' },
+    });
+
+    expect(
+      nativeDspWiringFor({
+        track: trackWith({ trackGainDb: 10_000, trackPeak: 1 }),
+        ...flat,
+      }),
+    ).toEqual({ replayGainLinear: 1, limiterEnabled: false });
+
+    const nonFinitePeak = nativeDspWiringFor({
+      track: trackWith({ trackGainDb: 6, trackPeak: Infinity }),
+      ...flat,
+    });
+    expect(Number.isFinite(nonFinitePeak.replayGainLinear)).toBe(true);
+    expect(nonFinitePeak.replayGainLinear).toBeCloseTo(Math.pow(10, 6 / 20), 5);
+  });
 });

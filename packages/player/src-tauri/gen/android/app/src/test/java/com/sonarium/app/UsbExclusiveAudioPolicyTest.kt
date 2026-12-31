@@ -236,5 +236,19 @@ class UsbExclusiveAudioPolicyTest {
     assertFalse(dsd.useExclusive)
     assertEquals(UsbFallbackReason.DSD_SOURCE_UNSUPPORTED, dsd.fallbackReason)
     assertFalse(UsbExclusiveAudioPolicy.DSD_SUPPORTED)
+
+    val noDac = UsbExclusiveAudioPolicy.evaluateRequest(
+      enabled = true,
+      apiLevel = 34,
+      devices = emptyList(),
+      preferredDeviceId = 0,
+    )
+    val dsdWithoutDac = UsbExclusiveAudioPolicy.evaluateAudioTrack(
+      plan = noDac,
+      format = stereo16,
+      isDsdSource = true,
+      tunnelingOrOffload = false,
+    )
+    assertEquals(UsbFallbackReason.NO_USB_DEVICE, dsdWithoutDac.fallbackReason)
   }
 }

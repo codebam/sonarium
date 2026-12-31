@@ -33,7 +33,9 @@ export const nativeDspWiringFor = ({
   loudnessBoostDb,
   bitPerfect = isBitPerfectMode(),
 }: NativeDspWiringInput): NativeDspWiring => {
-  const replayGainLinear = bitPerfect ? 1 : replayGainLinearFor(track);
+  const rawReplayGain = bitPerfect ? 1 : replayGainLinearFor(track);
+  const replayGainLinear =
+    Number.isFinite(rawReplayGain) && rawReplayGain > 0 ? rawReplayGain : 1;
   const hasEq = eqBands.some((gain) => Math.abs(gain) > EQ_ACTIVE_THRESHOLD_DB);
   const hasBoost =
     bassBoostDb > BOOST_ACTIVE_THRESHOLD_DB ||

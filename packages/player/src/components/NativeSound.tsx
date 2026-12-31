@@ -89,7 +89,7 @@ export const NativeSound: React.FC<SoundProps> = ({
       if (useSoundStore.getState().status !== 'playing') {
         return;
       }
-      let playing = false;
+      let playing: boolean;
       try {
         playing = window.SonariumAndroid?.playbackIsPlaying?.() === true;
       } catch {
@@ -187,11 +187,7 @@ export const NativeSound: React.FC<SoundProps> = ({
         // Only apply the initial position when the source itself changed.
         // Queue/window resyncs keep the same source and must not jump a
         // resumed track back to its saved start position.
-        if (
-          currentSourceChanged &&
-          Number.isFinite(startMs) &&
-          startMs > 0
-        ) {
+        if (currentSourceChanged && Number.isFinite(startMs) && startMs > 0) {
           try {
             android.playbackSeek?.(startMs);
           } catch {
@@ -311,11 +307,7 @@ export const NativeSound: React.FC<SoundProps> = ({
       return;
     }
     appliedSeekVersionRef.current = seekVersion;
-    if (
-      seek === undefined ||
-      !Number.isFinite(seek) ||
-      seek < 0
-    ) {
+    if (seek === undefined || !Number.isFinite(seek) || seek < 0) {
       restartAfterEndRef.current = false;
       return;
     }

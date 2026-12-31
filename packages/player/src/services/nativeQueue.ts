@@ -232,9 +232,7 @@ export const buildNativeQueueWindow = (
   const proxyOrigin = options.proxyOrigin ?? proxyOriginFor(currentUrl);
   const proxyToken = options.proxyToken ?? proxyTokenFor(currentUrl);
   const repeatMode = options.repeatMode ?? 'off';
-  const linear =
-    !(options.shuffleEnabled ?? false) &&
-    repeatMode !== 'one';
+  const linear = !(options.shuffleEnabled ?? false) && repeatMode !== 'one';
   const repeatAll = linear && repeatMode === 'all';
 
   const entries = [nativeQueueEntry(current, currentUrl)];

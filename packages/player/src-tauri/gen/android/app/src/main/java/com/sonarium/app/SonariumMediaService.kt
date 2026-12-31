@@ -869,7 +869,6 @@ class SonariumMediaService : MediaSessionService() {
       val commands = Player.Commands.Builder()
         .add(Player.COMMAND_PLAY_PAUSE)
         .add(Player.COMMAND_STOP)
-        .add(Player.COMMAND_SEEK_TO)
         .add(Player.COMMAND_SEEK_BACK)
         .add(Player.COMMAND_SEEK_FORWARD)
         .add(Player.COMMAND_SEEK_TO_DEFAULT_POSITION)
@@ -2419,7 +2418,6 @@ class SonariumMediaService : MediaSessionService() {
         nativePlayer?.pause()
         cancelStallWatchdog()
         confirmedNativePlaying = false
-        removeCallbacks(detachForegroundRunnable)
         syncMirrorFromNative()
         stopTicking()
         emit("state", "playing" to false, "reason" to "user")
@@ -2428,6 +2426,7 @@ class SonariumMediaService : MediaSessionService() {
   }
 
   private fun pausePlaybackByUser(emitState: Boolean = true) {
+    if (destroyed) return
     val exo = nativePlayer
     val wasActive = wantsPlayback || exo?.playWhenReady == true || mirrorPlaying
     userPaused = true
@@ -2631,9 +2630,6 @@ class SonariumMediaService : MediaSessionService() {
       positionMs = position,
       durationMs = duration,
     )
-    // Keep the JS bridge snapshot's playing flag/position current after
-    // play, pause, focus loss and auto-advance instead of only on source set.
-    refreshSnapshot()
   }
 
   /** Refresh the immutable snapshot read by the JS bridge thread. Runs on main. */

@@ -11,6 +11,51 @@ import { normalizeSettingDefinition } from '../services/settingsDefinitions';
 
 const SETTINGS_FILE = 'settings.json';
 const store = new LazyStore(SETTINGS_FILE);
+const SETTINGS_SAVE_DELAY_MS = 250;
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let saveDirty = false;
+let saveChain: Promise<void> = Promise.resolve();
+let flushListenersAttached = false;
+
+const persistSettings = (): Promise<void> => {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (!saveDirty) {
+    return saveChain;
+  }
+  saveDirty = false;
+  saveChain = saveChain
+    .then(() => store.save())
+    .catch((error) => {
+      console.warn('Failed to persist settings; keeping them in memory', error);
+    });
+  return saveChain;
+};
+
+const schedulePersistSettings = (): void => {
+  saveDirty = true;
+  if (saveTimer === null) {
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      void persistSettings();
+    }, SETTINGS_SAVE_DELAY_MS);
+  }
+  if (!flushListenersAttached && typeof document !== 'undefined') {
+    flushListenersAttached = true;
+    const flush = () => {
+      void persistSettings();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flush();
+      }
+    });
+    window.addEventListener('pagehide', flush);
+  }
+};
 
 type Registry = Record<string, SettingDefinition>;
 type Values = Record<string, SettingValue>;
@@ -75,11 +120,18 @@ export const useSettingsStore = create<State>((set, get) => ({
     return definitions[fullyQualifiedId]?.default;
   },
   setValue: async (fullyQualifiedId, value) => {
-    const nextValues = { ...get().values, [fullyQualifiedId]: value };
+    const currentValues = get().values;
+    if (
+      currentValues[fullyQualifiedId] !== undefined &&
+      Object.is(currentValues[fullyQualifiedId], value)
+    ) {
+      return;
+    }
+    const nextValues = { ...currentValues, [fullyQualifiedId]: value };
     set({ values: nextValues });
     try {
       await store.set(fullyQualifiedId, value as unknown);
-      await store.save();
+      schedulePersistSettings();
     } catch (error) {
       // Keep the in-memory value usable even if the settings file cannot be
       // written (read-only storage, transient I/O error); UI callers should
@@ -139,7 +191,10 @@ export const removePluginSettingValues = (pluginId: string): void => {
   }
   useSettingsStore.setState({ values: nextValues });
   void Promise.all(removedKeys.map((key) => store.delete(key)))
-    .then(() => store.save())
+    .then(() => {
+      saveDirty = true;
+      return persistSettings();
+    })
     .catch((error) => {
       console.warn('Failed to remove plugin settings from disk', error);
     });

@@ -10,7 +10,7 @@ what we take
 
 what we skip by default
 - desktop-only servers (mpd, http remote control extras, discord rpc)
-- desktop ui (title bar, window management, keyboard shortcuts)
+- desktop ui (title bar, window management, keyboard shortcuts settings)
 - ai/ml dependencies (onnx, ort, that stuff)
 - telemetry of any kind
 - features that add maintenance without making listening better on mobile

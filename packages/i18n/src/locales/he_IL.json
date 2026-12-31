@@ -33,7 +33,6 @@
         "title": "לנקות את התור?",
         "description_one": "להסיר {{count}} רצועה מהתור? הורדות וקבצים מקומיים נשמרים.",
         "description_two": "להסיר {{count}} רצועות מהתור? הורדות וקבצים מקומיים נשמרים.",
-        "description_many": "להסיר {{count}} רצועות מהתור? הורדות וקבצים מקומיים נשמרים.",
         "description_other": "להסיר את כל {{count}} הרצועות מהתור? הורדות וקבצים מקומיים נשמרים.",
         "action": "נקה תור"
       }
@@ -99,6 +98,10 @@
         "last12Months": "12 החודשים האחרונים",
         "allTime": "כל הזמנים"
       }
+    },
+    "recovery": {
+      "title": "היסטוריית ההאזנה אופסה",
+      "description": "לא ניתן לקרוא את מסד הנתונים של ההיסטוריה, לכן Sonarium יצר מסד נתונים חדש. הקובץ הפגום נשמר ב-{{path}}."
     }
   },
   "sources": {
@@ -182,7 +185,6 @@
     "readOnlyTooltip": "הפלייליסט הזה מגיע מ-{{source}} והוא לקריאה בלבד. שמור עותק מקומי כדי לערוך אותו.",
     "trackCount_one": "{{count}} רצועה",
     "trackCount_two": "{{count}} רצועות",
-    "trackCount_many": "{{count}} רצועות",
     "trackCount_other": "{{count}} רצועות",
     "addToPlaylist": "הוסף לפלייליסט",
     "filterPlaylists": "סינון פלייליסטים...",
@@ -205,7 +207,6 @@
     "importSuccess": "הפלייליסט יובא בהצלחה",
     "importBatchSuccess_one": "{{count}} פלייליסט יובא בהצלחה",
     "importBatchSuccess_two": "{{count}} פלייליסטים יובאו בהצלחה",
-    "importBatchSuccess_many": "{{count}} פלייליסטים יובאו בהצלחה",
     "importBatchSuccess_other": "{{count}} פלייליסטים יובאו בהצלחה",
     "importError": "ייבוא הפלייליסט נכשל",
     "importNoPlaylists": "לא נמצאו פלייליסטים בקובץ הזה",
@@ -233,7 +234,6 @@
       "deleteConfirm": "הפלייליסטים בתיקייה הזו יועברו מחוצה לה. הם לא יימחקו.",
       "playlistCount_one": "{{count}} פלייליסט",
       "playlistCount_two": "{{count}} פלייליסטים",
-      "playlistCount_many": "{{count}} פלייליסטים",
       "playlistCount_other": "{{count}} פלייליסטים",
       "moveTo": "העבר לתיקייה",
       "removeFrom": "הסר מהתיקייה",
@@ -381,7 +381,6 @@
       "seeAll": "הצג הכול",
       "trackCount_one": "{{count}} רצועה",
       "trackCount_two": "{{count}} רצועות",
-      "trackCount_many": "{{count}} רצועות",
       "trackCount_other": "{{count}} רצועות",
       "radioLabel": "רדיו {{artist}}",
       "artistActions": "פעולות אמן",
@@ -517,11 +516,9 @@
         "description": "באזורי הגילוי יש מסנן אחד: ניסוח מפורש של AI יחד עם רשימות קהילתיות נבחרות. הפלייליסטים, המועדפים והתור שלך לא מסוננים אף פעם.",
         "rules_one": "{{count}} כלל",
         "rules_two": "{{count}} כללים",
-        "rules_many": "{{count}} כללים",
         "rules_other": "{{count}} כללים",
         "entries_one": "{{count}} רשומה",
         "entries_two": "{{count}} רשומות",
-        "entries_many": "{{count}} רשומות",
         "entries_other": "{{count}} רשומות",
         "snapshot": "תמונת מצב של הרשימה: {{date}}"
       }
@@ -667,7 +664,6 @@
     "offlineCache": {
       "summary_one": "הורדות לא מקוונות: {{count}} שיר שמור",
       "summary_two": "הורדות לא מקוונות: {{count}} שירים שמורים",
-      "summary_many": "הורדות לא מקוונות: {{count}} שירים שמורים",
       "summary_other": "הורדות לא מקוונות: {{count}} שירים שמורים",
       "clear": "נקה הורדות"
     },
@@ -695,7 +691,6 @@
       "readFailed": "לא ניתן לקרוא את הקובץ הזה.",
       "restored_one": "{{count}} קובץ שוחזר. טוען מחדש.",
       "restored_two": "{{count}} קבצים שוחזרו. טוען מחדש.",
-      "restored_many": "{{count}} קבצים שוחזרו. טוען מחדש.",
       "restored_other": "{{count}} קבצים שוחזרו. טוען מחדש."
     },
     "options": {
@@ -942,7 +937,6 @@
     "invalidRegexMessage": "תבנית ביטוי רגולרי לא תקינה",
     "entryCount_one": "{{count}} רשומה",
     "entryCount_two": "{{count}} רשומות",
-    "entryCount_many": "{{count}} רשומות",
     "entryCount_other": "{{count}} רשומות",
     "exportSuccess": "הלוגים יוצאו",
     "publicLogsLabel": "שמור לוגים ב-Documents/sonarium-logs",
@@ -1012,7 +1006,6 @@
     "title": "מה חדש",
     "seeMore_one": "הצג עוד ({{count}} נוספת)",
     "seeMore_two": "הצג עוד ({{count}} נוספות)",
-    "seeMore_many": "הצג עוד ({{count}} נוספות)",
     "seeMore_other": "הצג עוד ({{count}} נוספות)",
     "types": {
       "feature": "תכונה",
@@ -1072,24 +1065,20 @@
     "local": {
       "added_one": "{{count}} קובץ אודיו מקומי נוסף לתור",
       "added_two": "{{count}} קבצי אודיו מקומיים נוספו לתור",
-      "added_many": "{{count}} קבצי אודיו מקומיים נוספו לתור",
       "added_other": "{{count}} קבצי אודיו מקומיים נוספו לתור",
       "alreadyQueued": "הספרייה המקומית כבר נמצאת בתור",
       "importFailed": "לא ניתן לייבא את הקבצים המקומיים שנבחרו",
       "importPartial_one": "לא ניתן היה לייבא {{count}} קובץ",
       "importPartial_two": "לא ניתן היה לייבא {{count}} קבצים",
-      "importPartial_many": "לא ניתן היה לייבא {{count}} קבצים",
       "importPartial_other": "לא ניתן היה לייבא {{count}} קבצים",
       "scanFailed": "לא ניתן לסרוק מוזיקה מקומית"
     },
     "backup": {
       "importedQueue_one": "{{count}} רצועה יובאה מגיבוי",
       "importedQueue_two": "{{count}} רצועות יובאו מגיבוי",
-      "importedQueue_many": "{{count}} רצועות יובאו מגיבוי",
       "importedQueue_other": "{{count}} רצועות יובאו מגיבוי",
       "importedItems_one": "{{count}} רצועה יובאה לתור",
       "importedItems_two": "{{count}} רצועות יובאו לתור",
-      "importedItems_many": "{{count}} רצועות יובאו לתור",
       "importedItems_other": "{{count}} רצועות יובאו לתור",
       "fileRead": "קובץ הגיבוי נקרא",
       "invalidJson": "קובץ גיבוי JSON לא תקין"
@@ -1098,7 +1087,6 @@
       "noStreams": "לא נמצאו סטרימים נוספים במקורות",
       "found_one": "נמצא {{count}} סטרים במקורות",
       "found_two": "נמצאו {{count}} סטרימים במקורות",
-      "found_many": "נמצאו {{count}} סטרימים במקורות",
       "found_other": "נמצאו {{count}} סטרימים במקורות",
       "failed": "לא ניתן לחפש במקורות סטרימינג נוספים"
     },
@@ -1157,7 +1145,6 @@
       "phaseWithPercent": "{{phase}} {{percent}}%",
       "songCount_one": "{{count}} שיר",
       "songCount_two": "{{count}} שירים",
-      "songCount_many": "{{count}} שירים",
       "songCount_other": "{{count}} שירים",
       "clearAllTitle": "לנקות את כל ההורדות?",
       "clearAllDescription": "כל שיר שהורד יוסר מהמכשיר הזה. קבצים מקומיים ופלייליסטים נשמרים. אפשר להוריד אותם שוב מאוחר יותר."

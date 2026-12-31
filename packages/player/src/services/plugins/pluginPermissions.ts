@@ -30,6 +30,24 @@ export const CAPABILITIES = [
  */
 const EXPLICIT_CAPABILITIES = new Set<Capability>(['discord-presence']);
 
+/**
+ * Host domains that were unguarded before 1.1.0. Existing plugins with an
+ * explicit permission list (for example ["network"] or ["providers"]) rely on
+ * these, so keep them available unless the plugin opts into default-deny with
+ * ["none"]. New plugins can still declare them explicitly.
+ */
+const COMPAT_HOST_CAPABILITIES = new Set<Capability>([
+  'providers',
+  'streaming',
+  'metadata',
+  'lyrics',
+  'dashboard',
+  'discovery',
+  'events',
+  'navigation',
+  'views',
+]);
+
 export type Capability = (typeof CAPABILITIES)[number];
 
 export type NetworkPolicy =
@@ -42,6 +60,7 @@ export type PluginCapabilities = {
    * Use `["none"]` to opt into default-deny without granting anything.
    */
   legacy: boolean;
+  defaultDeny: boolean;
   network: NetworkPolicy;
   grants: Set<string>;
 };
@@ -117,6 +136,7 @@ export const parsePluginPermissions = (
   // `permissions: []`; keep their legacy access. `["none"]` is non-empty, so
   // it opts into a default-deny capability set with no grants.
   const legacy = declared.length === 0;
+  const defaultDeny = declared.includes('none');
   const grants = new Set<string>();
   let unrestricted = legacy;
   let scoped: string[] | null = null;
@@ -153,16 +173,24 @@ export const parsePluginPermissions = (
       ? { kind: 'scoped', hosts: Array.from(new Set(scoped)) }
       : { kind: 'none' };
 
-  return { legacy, network, grants };
+  return { legacy, defaultDeny, network, grants };
 };
 
 export const hasCapability = (
   capabilities: PluginCapabilities,
   capability: Capability,
-): boolean =>
-  EXPLICIT_CAPABILITIES.has(capability)
-    ? capabilities.grants.has(capability)
-    : capabilities.legacy || capabilities.grants.has(capability);
+): boolean => {
+  if (EXPLICIT_CAPABILITIES.has(capability)) {
+    return capabilities.grants.has(capability);
+  }
+  if (capabilities.legacy) {
+    return true;
+  }
+  if (COMPAT_HOST_CAPABILITIES.has(capability) && !capabilities.defaultDeny) {
+    return true;
+  }
+  return capabilities.grants.has(capability);
+};
 
 export const requireUnrestrictedNetwork = (
   pluginId: string,

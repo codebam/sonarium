@@ -274,23 +274,26 @@ decision has to be explicit before the switch.
 
 on the default path the webview `<audio>` element owns the audible stream, so
 focus is whatever webview/chromium negotiates with the system. with
-`core.playback.nativeAudio`, the service's `ExoPlayer` is built with media audio
-attributes and `handleAudioFocus=true`, so it requests focus and handles loss
-itself. there is no separate `AudioManager.requestAudioFocus` call.
+`core.playback.nativeAudio`, the service owns focus manually: `ExoPlayer` is
+built with `handleAudioFocus=false` and the service requests
+`AudioManager.AUDIOFOCUS_GAIN` with `setAcceptsDelayedFocusGain(true)` and
+`setWillPauseWhenDucked(false)`. transient loss pauses and arms a polled resume
+with a 5 minute deadline, ducking lowers the native volume, permanent loss or a
+refused request settles paused and abandons focus, and user pause cancels any
+pending delayed gain. the pure decisions live in `AudioFocusPolicy.kt`.
 
-the service does register a manual `ACTION_AUDIO_BECOMING_NOISY` receiver. it is
-registered once in `onCreate` and stays registered for the service lifetime
-([SonariumMediaService.kt:366](../packages/player/src-tauri/gen/android/app/src/main/java/com/sonarium/app/SonariumMediaService.kt#L366),
-[SonariumMediaService.kt:562](../packages/player/src-tauri/gen/android/app/src/main/java/com/sonarium/app/SonariumMediaService.kt#L562)).
-on a noisy event it calls `pauseFromSystem()`, which forwards `pause` through
-the same `actionListener` path as the other transport commands
-([SonariumMediaService.kt:184](../packages/player/src-tauri/gen/android/app/src/main/java/com/sonarium/app/SonariumMediaService.kt#L184),
-[SonariumMediaService.kt:310](../packages/player/src-tauri/gen/android/app/src/main/java/com/sonarium/app/SonariumMediaService.kt#L310)).
-so unplugging headphones or disconnecting the active route pauses whichever
-player is audible. `ExoPlayer` also sets `handleAudioBecomingNoisy(true)`.
+the service registers a manual `ACTION_AUDIO_BECOMING_NOISY` receiver once in
+`onCreate` and unregisters it in `onDestroy`, along with an `AudioDeviceCallback`
+that tracks recent remote device connections. on a noisy event it consults
+`AudioRoutePolicy.shouldPauseForNoisy` using the live AudioTrack route, Android
+13+ `getAudioDevicesForAttributes`, active Bluetooth flags and recent remote
+connections before calling `pauseFromSystem()`. a switch to a Bluetooth/LE/USB
+route keeps playing; a move to the built-in speaker or an unknown route pauses.
+`ExoPlayer` is built with `handleAudioBecomingNoisy(false)` so the service is
+the single owner of noisy-route handling.
 
-the receiver is best-effort and is not a focus policy. focus behavior on both
-paths is still unverified; device results for beta.10 are pending.
+focus behavior on both paths is still unverified on hardware; device results
+are pending, including Android 17 focus and Bluetooth route switches.
 
 ## queue ownership
 

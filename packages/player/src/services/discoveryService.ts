@@ -14,7 +14,13 @@ const RECOMMENDATION_LIMIT = 5;
 export const initDiscoveryService = () => {
   // Disable Discover by default on startup (user can still toggle it on manually during a session)
   try {
-    void useSettingsStore.getState().setValue('core.playback.discovery', false);
+    if (
+      useSettingsStore.getState().getValue('core.playback.discovery') !== false
+    ) {
+      void useSettingsStore
+        .getState()
+        .setValue('core.playback.discovery', false);
+    }
   } catch {
     // ignore if settings not ready
   }

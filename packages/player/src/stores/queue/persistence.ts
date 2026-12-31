@@ -44,12 +44,14 @@ const sanitizeQueueItem = (value: unknown): QueueItem | null => {
 
 const loadPlayOrder = async (
   state: Pick<QueueStore, 'items' | 'currentIndex'>,
+  rawPlayOrder: unknown,
+  rawCursor: unknown,
+  rawTail: unknown,
 ) => {
   if (!playbackSettings.shuffleEnabled) {
     return { playOrder: [], playCursor: 0, playNextTailId: null };
   }
 
-  const rawPlayOrder = await store.get<unknown>('queue.playOrder');
   const playOrder = isPlayOrder(rawPlayOrder) ? rawPlayOrder : [];
   const itemIdSet = new Set(state.items.map((item) => item.id));
   const currentItemId = state.items[state.currentIndex]?.id;
@@ -69,7 +71,6 @@ const loadPlayOrder = async (
     };
   }
 
-  const rawCursor = await store.get<unknown>('queue.playCursor');
   const storedCursor =
     typeof rawCursor === 'number' &&
     Number.isInteger(rawCursor) &&
@@ -88,7 +89,6 @@ const loadPlayOrder = async (
         ? storedCursor
         : currentSlot;
 
-  const rawTail = await store.get<unknown>('queue.playNextTailId');
   const playNextTailId =
     typeof rawTail === 'string' && playOrder.includes(rawTail) ? rawTail : null;
   return { playOrder, playCursor, playNextTailId };
@@ -116,15 +116,44 @@ const dropDeadBlobSources = (track: QueueItem['track']): QueueItem['track'] => {
   return next;
 };
 
+type PersistedQueueState = Pick<
+  QueueStore,
+  'items' | 'currentIndex' | 'playOrder' | 'playCursor' | 'playNextTailId'
+>;
+
+let lastSaved: PersistedQueueState | null = null;
+
 const saveToDisk = async (get: () => QueueStore): Promise<void> => {
   try {
     const state = get();
-    await store.set('queue.items', state.items);
-    await store.set('queue.currentIndex', state.currentIndex);
-    await store.set('queue.playOrder', state.playOrder);
-    await store.set('queue.playCursor', state.playCursor);
-    await store.set('queue.playNextTailId', state.playNextTailId);
-    await store.save();
+    const next: PersistedQueueState = {
+      items: state.items,
+      currentIndex: state.currentIndex,
+      playOrder: state.playOrder,
+      playCursor: state.playCursor,
+      playNextTailId: state.playNextTailId,
+    };
+    const writes: Promise<void>[] = [];
+    if (!lastSaved || lastSaved.items !== next.items) {
+      writes.push(store.set('queue.items', next.items));
+    }
+    if (!lastSaved || lastSaved.currentIndex !== next.currentIndex) {
+      writes.push(store.set('queue.currentIndex', next.currentIndex));
+    }
+    if (!lastSaved || lastSaved.playOrder !== next.playOrder) {
+      writes.push(store.set('queue.playOrder', next.playOrder));
+    }
+    if (!lastSaved || lastSaved.playCursor !== next.playCursor) {
+      writes.push(store.set('queue.playCursor', next.playCursor));
+    }
+    if (!lastSaved || lastSaved.playNextTailId !== next.playNextTailId) {
+      writes.push(store.set('queue.playNextTailId', next.playNextTailId));
+    }
+    if (writes.length > 0) {
+      await Promise.all(writes);
+      await store.save();
+    }
+    lastSaved = next;
   } catch (error) {
     Logger.queue.error(`Failed to save queue: ${errorMessage(error)}`);
   }
@@ -235,13 +264,20 @@ export const createPersistenceSlice: StateCreator<
   loadFromDisk: async () => {
     set({ isLoading: true });
     try {
-      const rawItems = await store.get<unknown>('queue.items');
+      const shuffleEnabled = playbackSettings.shuffleEnabled;
+      const [rawItems, rawIndex, rawPlayOrder, rawCursor, rawTail] =
+        await Promise.all([
+          store.get<unknown>('queue.items'),
+          store.get<unknown>('queue.currentIndex'),
+          shuffleEnabled ? store.get<unknown>('queue.playOrder') : null,
+          shuffleEnabled ? store.get<unknown>('queue.playCursor') : null,
+          shuffleEnabled ? store.get<unknown>('queue.playNextTailId') : null,
+        ]);
       const items = Array.isArray(rawItems)
         ? rawItems
             .map(sanitizeQueueItem)
             .filter((item): item is QueueItem => item !== null)
         : [];
-      const rawIndex = await store.get<unknown>('queue.currentIndex');
       const currentIndex =
         typeof rawIndex === 'number' &&
         Number.isInteger(rawIndex) &&
@@ -258,13 +294,24 @@ export const createPersistenceSlice: StateCreator<
       }));
 
       const loadedQueue = { items: resetItems, currentIndex };
+      const playOrderState = await loadPlayOrder(
+        loadedQueue,
+        rawPlayOrder,
+        rawCursor,
+        rawTail,
+      );
 
       set({
         ...loadedQueue,
-        ...(await loadPlayOrder(loadedQueue)),
+        ...playOrderState,
         isReady: true,
         isLoading: false,
       });
+      lastSaved = {
+        items: resetItems,
+        currentIndex,
+        ...playOrderState,
+      };
 
       Logger.queue.info(`Loaded ${resetItems.length} items from disk`);
     } catch (error) {

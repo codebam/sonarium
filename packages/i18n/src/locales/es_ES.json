@@ -19,7 +19,8 @@
       "search": "Buscar",
       "loading": "Cargando...",
       "retry": "Reintentar",
-      "moreActions": "Más acciones"
+      "moreActions": "Más acciones",
+      "copy": "Copiar"
     },
     "errors": {
       "network": "Error de red. Por favor, verifica tu conexión.",
@@ -31,6 +32,20 @@
       "retry": "Reintentar",
       "home": "Ir al inicio",
       "details": "Detalles técnicos"
+    },
+    "confirm": {
+      "removeDownload": {
+        "title": "¿Eliminar la descarga?",
+        "description": "Elimina la copia sin conexión de \"{{title}}\" de este dispositivo. Los archivos locales y las listas de reproducción se conservan. Puedes volver a descargarla más tarde.",
+        "thisSong": "esta canción",
+        "action": "Eliminar descarga"
+      },
+      "clearQueue": {
+        "title": "¿Limpiar la cola?",
+        "description_one": "¿Quitar {{count}} canción de la cola? Las descargas y los archivos locales se conservan.",
+        "description_other": "¿Quitar todas las {{count}} canciones de la cola? Las descargas y los archivos locales se conservan.",
+        "action": "Limpiar cola"
+      }
     }
   },
   "navigation": {
@@ -43,7 +58,9 @@
     "playlists": "Listas de reproducción",
     "history": "Historial",
     "lyrics": "Letras",
-    "sources": "Fuentes"
+    "sources": "Fuentes",
+    "collapseSidebar": "Contraer barra lateral",
+    "expandSidebar": "Expandir barra lateral"
   },
   "history": {
     "title": "Historial",
@@ -80,6 +97,10 @@
         "last12Months": "Últimos 12 meses",
         "allTime": "Todo el tiempo"
       }
+    },
+    "recovery": {
+      "title": "Se restableció el historial de reproducción",
+      "description": "No se pudo leer la base de datos del historial, así que Sonarium creó una nueva. El archivo dañado se conservó en {{path}}."
     }
   },
   "sources": {
@@ -133,7 +154,7 @@
     "exportM3u8": "Export as M3U/M3U8",
     "add": "Añadir",
     "delete": "Eliminar lista de reproducción",
-    "deleteConfirm": "¿Estás seguro de querer eliminar esta lista de reproducción?",
+    "deleteConfirm": "¿Eliminar esta lista de reproducción? Las canciones descargadas y los archivos locales se conservan.",
     "play": "Reproducir",
     "addToQueue": "Añadir a la cola",
     "saveLocally": "Guardar localmente",
@@ -216,7 +237,8 @@
       "choose": "Use this cover",
       "selected": "Selected cover",
       "reset": "Use track artwork"
-    }
+    },
+    "import": "Importar lista de reproducción"
   },
   "search": {
     "title": "Buscar",
@@ -245,7 +267,8 @@
     "empty-state-action": "Explorar plugins",
     "start-title": "Search for music",
     "start-description": "Type an artist, album or track in the search bar above.",
-    "failedStrictOffline": "Strict offline mode is on. Turn it off in Preferences → Privacy to search online."
+    "failedStrictOffline": "Strict offline mode is on. Turn it off in Preferences → Privacy to search online.",
+    "clear": "Limpiar búsqueda"
   },
   "artist": {
     "title": "Artista",
@@ -536,7 +559,7 @@
       },
       "shuffleMode": {
         "title": "Shuffle mode",
-        "description": "How shuffled queues are ordered. Explore favors tracks you listen to less, balanced sits between the two."
+        "description": "Cómo se ordenan las colas aleatorias. Aleatorio ignora el número de reproducciones. Equilibrado las mezcla, Explorar favorece las canciones menos escuchadas y Aleatorio inteligente añade recomendaciones relacionadas manteniendo tus propias canciones primero. Las canciones reproducidas recientemente vuelven atrás en todos los modos."
       },
       "replayGain": {
         "title": "ReplayGain",
@@ -557,6 +580,18 @@
       "nativeAudio": {
         "title": "Native audio engine",
         "description": "Play audio with the native Media3 engine instead of the WebView. Background playback, audio focus and system controls use the native player. Android only."
+      },
+      "shuffle": {
+        "title": "Reproducción aleatoria",
+        "description": "Reproduce la cola en orden aleatorio y mantiene la canción actual."
+      },
+      "usbExclusive": {
+        "title": "Salida USB exclusiva",
+        "description": "Salida directa opcional de AudioTrack fijada a un USB DAC con atributos de mezclador bit-perfect de Android 14 cuando el DAC los admite. Omite el DSP de Sonarium y vuelve automáticamente al mezclador de Android."
+      },
+      "usbPreferredDevice": {
+        "title": "USB DAC preferido",
+        "description": "ID de AudioDeviceInfo que se usa para la salida USB exclusiva. Vacío selecciona el primer USB DAC conectado."
       }
     },
     "history": {
@@ -564,6 +599,15 @@
       "enabled": {
         "title": "Registrar el historial de reproducción",
         "description": "Guarda un registro local de las canciones que reproduces."
+      },
+      "retentionDays": {
+        "title": "Conservación del historial",
+        "description": "Elimina las reproducciones más antiguas que el periodo elegido al iniciar y cuando cambia esta opción. De forma predeterminada se conserva para siempre.",
+        "keepForever": "Conservar para siempre",
+        "keep30": "30 días",
+        "keep90": "90 días",
+        "keep180": "180 días",
+        "keep365": "1 año"
       }
     },
     "layout": {
@@ -614,9 +658,9 @@
       }
     },
     "offlineCache": {
-      "summary_one": "Offline cache: {{count}} downloaded song",
-      "summary_other": "Offline cache: {{count}} downloaded songs",
-      "clear": "Clear offline downloads"
+      "summary_one": "Descargas sin conexión: {{count}} canción guardada",
+      "summary_other": "Descargas sin conexión: {{count}} canciones guardadas",
+      "clear": "Limpiar descargas"
     },
     "backup": {
       "title": "encrypted backup",
@@ -647,12 +691,33 @@
       "system": "System",
       "light": "Light",
       "dark": "Dark",
-      "random": "Fully random",
-      "explore": "Explore",
-      "balanced": "Balanced",
+      "random": "Aleatorio",
+      "explore": "Explorar",
+      "balanced": "Equilibrado",
       "off": "Off",
       "trackGain": "Track gain",
-      "albumGain": "Album gain"
+      "albumGain": "Album gain",
+      "smartShuffle": "Aleatorio inteligente"
+    },
+    "storage": {
+      "title": "Almacenamiento",
+      "description": "Los datos en caché se pueden reconstruir. Las descargas, los archivos locales, el historial y los plugins son tuyos y se conservan.",
+      "cache": "Caché",
+      "cacheHint": "Caché de WebView y carátulas, se recorta automáticamente a 64 MB.",
+      "clearCache": "Limpiar caché",
+      "clearing": "Limpiando…",
+      "userFilesTitle": "Tus datos",
+      "userFilesHint": "No se elimina al limpiar la caché.",
+      "downloads": "Descargas",
+      "localFiles": "Archivos locales",
+      "localFilesUnavailable": "No disponible",
+      "history": "Historial",
+      "plugins": "Plugins",
+      "loading": "Calculando…",
+      "error": "No se pudo leer el uso de almacenamiento.",
+      "retry": "Reintentar",
+      "cleared": "Caché limpiada",
+      "clearedDetail": "La aplicación volverá a descargar carátulas y datos de proveedores cuando sea necesario."
     }
   },
   "queue": {
@@ -753,7 +818,48 @@
     "streamedReplayGainNote": "Streamed ReplayGain only appears when the provider supplies a reliable tag. Local files and finished downloads read their tags directly.",
     "unknown": "unknown",
     "noTag": "no tag",
-    "system": "system"
+    "system": "system",
+    "bluetooth": "Bluetooth",
+    "bluetoothProfile": "Perfil Bluetooth",
+    "bluetoothMaxRate": "Velocidad máxima de Bluetooth",
+    "bluetoothNote": "Android negocia el códec de Bluetooth (SBC, AAC, aptX o LDAC) y el mezclador de Android transporta la transmisión. Sonarium muestra la ruta y la velocidad compatible con el dispositivo, pero no controla el modo LDAC ni afirma que la salida por Bluetooth sea bit-perfect.",
+    "outputPathBluetooth": "Audio Bluetooth (mezclador de Android, no exclusivo)",
+    "usbExclusive": "Salida USB exclusiva",
+    "usbDevice": "USB DAC",
+    "usbDeviceAuto": "Automático",
+    "usbExclusiveNote": "Opcional. Fija el AudioTrack nativo de Media3 al USB DAC seleccionado y solicita los atributos de mezclador bit-perfect de Android 14 a la frecuencia de muestreo decodificada cuando el DAC los admite. Omite el DSP de Sonarium, ReplayGain, la preamplificación y los cambios de velocidad. Vuelve automáticamente al mezclador de Android. No admite DSD/DSF/DFF.",
+    "usbUnavailable": {
+      "ready": "Listo",
+      "no_dac": "Conecta un USB DAC para activar la salida exclusiva.",
+      "requires_android_14": "La salida exclusiva requiere Android 14 o posterior.",
+      "mixer_unsupported": "Este USB DAC no anuncia un formato de mezclador bit-perfect para Android 14.",
+      "unavailable": "Los detalles de la salida de audio no están disponibles."
+    },
+    "outputPath": "Ruta de salida",
+    "outputPathMixer": "Mezclador de Android (no exclusivo)",
+    "outputPathExclusive": "USB exclusivo (mezclador bit-perfect)",
+    "bitPerfectMixer": "Mezclador bit-perfect",
+    "bitPerfectMixerActive": "activo",
+    "bitPerfectMixerFallback": "respaldo",
+    "exclusiveFormat": "Formato exclusivo",
+    "sampleRateNotMatched": "desajuste de frecuencia",
+    "usbFallback": "Respaldo",
+    "usbFallbackReasons": {
+      "none": "ninguno",
+      "disabled": "desactivado",
+      "no_usb_dac": "no hay ningún USB DAC conectado",
+      "requires_android_14": "requiere Android 14",
+      "mixer_format_unsupported": "el DAC no admite el formato decodificado",
+      "dsd_unsupported": "DSD/DSF/DFF no es compatible",
+      "passthrough_unsupported": "passthrough/offload no es compatible",
+      "mixer_attributes_rejected": "el DAC rechazó los atributos de mezclador bit-perfect",
+      "preferred_device_rejected": "no se pudo fijar el USB DAC",
+      "sample_rate_mismatch": "la frecuencia de muestreo de AudioTrack no coincide",
+      "audio_track_failed": "AudioTrack falló; se usa el mezclador de Android",
+      "unknown": "desconocido"
+    },
+    "dsdSupport": "DSD",
+    "dsdUnsupported": "no compatible"
   },
   "playerBar": {
     "noTrackPlaying": "No hay ninguna canción reproduciéndose",
@@ -764,7 +870,8 @@
     "repeatAll": "Repetir: todo",
     "repeatOne": "Repetir: esta canción",
     "discoveryOn": "Descubrimiento: activado",
-    "discoveryOff": "Descubrimiento: desactivado"
+    "discoveryOff": "Descubrimiento: desactivado",
+    "shuffleOnWithMode": "Reproducción aleatoria: activada ({{mode}})"
   },
   "lyrics": {
     "nothingPlaying": "No se está reproduciendo nada",
@@ -932,7 +1039,9 @@
       "clearQueue": "Clear queue",
       "skipBack": "Skip back {{seconds}} seconds",
       "skipForward": "Skip forward {{seconds}} seconds",
-      "dismissNowPlaying": "Dismiss Now Playing"
+      "dismissNowPlaying": "Dismiss Now Playing",
+      "openNowPlaying": "Abrir reproducción actual: {{title}} de {{artist}}",
+      "hideLyrics": "Ocultar barra de letra en vivo"
     },
     "tabs": {
       "player": "Player",
@@ -983,7 +1092,9 @@
       "lyricsSourcesEmpty": "The lyrics sources did not return a result.",
       "playSongForLyrics": "Play a song to pull synced lyrics automatically.",
       "saveCount": "Save ({{count}})",
-      "nowPlayingSections": "Now playing sections"
+      "nowPlayingSections": "Now playing sections",
+      "openLyrics": "Abrir letra sincronizada completa",
+      "seek": "Posición de reproducción"
     },
     "streamPicker": {
       "title": "Switch audio stream",
@@ -1024,7 +1135,7 @@
       "songCount_one": "{{count}} song",
       "songCount_other": "{{count}} songs",
       "clearAllTitle": "Clear all downloads?",
-      "clearAllDescription": "Every downloaded song is removed from this device. You can download them again later."
+      "clearAllDescription": "Todas las canciones descargadas se eliminan de este dispositivo. Los archivos locales y las listas de reproducción se conservan. Puedes volver a descargarlas más tarde."
     },
     "dkma": {
       "title": "Keep background playback alive",

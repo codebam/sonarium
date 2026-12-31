@@ -20,11 +20,11 @@ export const ConnectedNowPlaying: FC = () => {
   const { t: tTrack } = useTranslation('track');
   const navigate = useNavigate();
   const currentItem = useQueueStore((s) => s.getCurrentItem());
-  const { isTrackFavorite, addTrack, removeTrack } = useFavoritesStore();
-
   const track = currentItem?.track;
   const strictOffline = useStrictOfflineEnabled();
-  const isFavorite = track ? isTrackFavorite(track.source) : false;
+  const isFavorite = useFavoritesStore((s) =>
+    track ? s.isTrackFavorite(track.source) : false,
+  );
   const playbackError =
     currentItem?.status === 'error'
       ? formatPlaybackError(currentItem.error, tStreaming)
@@ -69,9 +69,9 @@ export const ConnectedNowPlaying: FC = () => {
       return;
     }
     if (isFavorite) {
-      removeTrack(track.source);
+      void useFavoritesStore.getState().removeTrack(track.source);
     } else {
-      addTrack(track);
+      void useFavoritesStore.getState().addTrack(track);
     }
   };
 

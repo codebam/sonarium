@@ -19,33 +19,26 @@ export const ConnectedFavoriteButton: FC<ConnectedFavoriteButtonProps> = (
   props,
 ) => {
   const { t } = useTranslation('track');
-  const {
-    isAlbumFavorite,
-    isArtistFavorite,
-    addAlbum,
-    addArtist,
-    removeAlbum,
-    removeArtist,
-  } = useFavoritesStore();
-
   const { type, source, data, className, 'data-testid': testId } = props;
 
-  const isFavorite =
-    type === 'album' ? isAlbumFavorite(source) : isArtistFavorite(source);
+  const isFavorite = useFavoritesStore((s) =>
+    type === 'album' ? s.isAlbumFavorite(source) : s.isArtistFavorite(source),
+  );
 
   const handleToggle = () => {
     haptic('light');
+    const store = useFavoritesStore.getState();
     if (type === 'album') {
       if (isFavorite) {
-        removeAlbum(source);
+        void store.removeAlbum(source);
       } else {
-        addAlbum({ ...data, source });
+        void store.addAlbum({ ...data, source });
       }
     } else {
       if (isFavorite) {
-        removeArtist(source);
+        void store.removeArtist(source);
       } else {
-        addArtist({ ...data, source });
+        void store.addArtist({ ...data, source });
       }
     }
   };

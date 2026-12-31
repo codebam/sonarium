@@ -1,5 +1,140 @@
 [
   {
+    "date": "2026-12-31",
+    "description": "Android audio focus, Bluetooth routing and MediaService reliability: fixed focus state transitions, delayed/refused focus, ducking recovery, stale callbacks, remote-route noisy handling, media button and session lifecycle updates, stall watchdog and native auto-advance metadata.",
+    "type": "fix",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Playback",
+        "color": "green"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Native audio engine stability: persistent queue sync, no play request on lookahead updates while focus-paused, deduped state and track events, repeat-one/repeat-all restart, finite seek/volume/DSP validation and safer USB exclusive fallback.",
+    "type": "fix",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Playback",
+        "color": "green"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Monochrome no longer falls back to YouTube on Cloudflare challenges, slow searches or lookup timeouts; challenge query executor separation and longer interactive timeout.",
+    "type": "fix",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Streaming",
+        "color": "cyan"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Discord Rich Presence permission registration and native bridge fixes: acknowledgement waiting, update rate limiting, application id validation, millisecond timestamps, error/status parsing and clean clear/unbind.",
+    "type": "fix",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Integrations",
+        "color": "purple"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Plugin isolation and capability hardening: worker prototype-chain and dynamic import blocking, bootstrap cleanup, load/hook timeouts, view cleanup, guarded host domains, scoped provider ownership and restricted global settings.",
+    "type": "security",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Plugins",
+        "color": "red"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Rust archive/directory/download hardening and privacy log redaction for URL paths, credentials, fragments and signed query parameters.",
+    "type": "security",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Security",
+        "color": "red"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Focus and navigation fixes: topmost modal trap, nested sheet Escape behavior, Android back blurs inputs first, search autofocus guards and D-pad reachable queue rows.",
+    "type": "fix",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "UI",
+        "color": "orange"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Performance: changed-key batched persistence, parallel queue and position loads, deferred startup background work, selector-based re-renders and shuffle order memoization; removed remaining desktop-only UI, dependencies and copy.",
+    "type": "improvement",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Performance",
+        "color": "blue"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "CI actions updated to codecov-action 7.2.0 and fetch-metadata 3.1.0.",
+    "type": "chore",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "CI",
+        "color": "gray"
+      }
+    ]
+  },
+  {
     "date": "2026-12-25",
     "description": "Discord Rich Presence host capability (api.DiscordPresence) for Android and the public Sonarium Mobile RPC plugin (sonarium-mobile-rpc), including opt-in Fluxer and Stoat custom status, optional mobile companion integrations and an explicit discord-presence permission that legacy permission lists do not grant.",
     "type": "feature",
@@ -1963,7 +2098,9 @@
         "color": "green"
       }
     ],
-    "contributors": ["jecka22lr"]
+    "contributors": [
+      "jecka22lr"
+    ]
   },
   {
     "date": "2026-12-06",
