@@ -15,6 +15,7 @@ import { useSettingsStore } from '../settingsStore';
 import { useSoundStore } from '../soundStore';
 import {
   queueSaved,
+  resetQueuePersistenceForTests,
   startQueuePersistence,
   stopQueuePersistence,
 } from './persistence';
@@ -28,6 +29,7 @@ describe('useQueueStore', () => {
     const date = new Date(2025, 1, 1);
     vi.setSystemTime(date);
     resetInMemoryTauriStore();
+    resetQueuePersistenceForTests();
     useQueueStore.setState(useQueueStore.getInitialState());
     useSettingsStore.setState({ values: {} });
   });
