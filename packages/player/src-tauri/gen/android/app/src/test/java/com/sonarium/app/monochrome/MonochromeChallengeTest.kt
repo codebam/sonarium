@@ -11,7 +11,7 @@ class MonochromeChallengeTest {
     assertTrue(MonochromeChallenge.BASE_URL.startsWith("https://"))
     assertFalse(MonochromeChallenge.BASE_URL.contains("tauri.localhost"))
     assertFalse(MonochromeChallenge.BASE_HOST == "tauri.localhost")
-    assertEquals("tauri.localhost", MonochromeChallenge.BASE_HOST)
+    assertEquals("sonarium-challenge.localhost", MonochromeChallenge.BASE_HOST)
   }
 
   @Test

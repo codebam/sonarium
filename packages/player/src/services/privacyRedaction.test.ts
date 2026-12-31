@@ -50,9 +50,9 @@ describe('privacyRedaction', () => {
   });
 
   it('redacts tokens and credentials embedded in URL paths', () => {
-    expect(
-      redactUrl('https://apiv2.monochrome.st/stream/x:secret?x=1'),
-    ).toBe('https://apiv2.monochrome.st/stream/[REDACTED]?[REDACTED]');
+    expect(redactUrl('https://apiv2.monochrome.st/stream/x:secret?x=1')).toBe(
+      'https://apiv2.monochrome.st/stream/[REDACTED]?[REDACTED]',
+    );
     expect(
       redactUrl(
         'http://127.0.0.1:9100/stream/aHR0cHM6Ly9leGFtcGxlLmNvbS9hLm1wMz90b2tlbj1zZWNyZXQ',
@@ -65,9 +65,7 @@ describe('privacyRedaction', () => {
       '/api/session/[REDACTED]',
     );
     expect(
-      redactUrlPath(
-        '/api/tracks/3f2b9a1e-8c4d-4e6f-9a1b-2c3d4e5f6a7b/stream',
-      ),
+      redactUrlPath('/api/tracks/3f2b9a1e-8c4d-4e6f-9a1b-2c3d4e5f6a7b/stream'),
     ).toBe('/api/tracks/[REDACTED]/stream');
     expect(redactUrlPath('/api/stream/x%3Asecret')).toBe(
       '/api/stream/[REDACTED]',
