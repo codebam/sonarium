@@ -1,6 +1,96 @@
 [
   {
     "date": "2026-12-31",
+    "description": "Android Auto and car support through a MediaLibraryService session with browse, search and transport controls over Sonarium's queue and metadata.",
+    "type": "feature",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Integrations",
+        "color": "purple"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "PonyDroidOS R and Kyocera GRATINA KYF42 support: keypad navigation, compact layout, outer-screen MediaSession metadata and low-RAM adaptive behavior.",
+    "type": "feature",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Devices",
+        "color": "blue"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Low-end and older phone optimizations: automatic device-tier performance mode, reduced motion, smaller artwork/cache budgets and API 27+ compatibility.",
+    "type": "improvement",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Performance",
+        "color": "blue"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Faster mobile-network playback with DNS caching, pooled HTTP/2 keepalive clients, larger pipelined stream chunks, request coalescing and prefetch after local playback.",
+    "type": "improvement",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Playback",
+        "color": "green"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Memory use reduced: bounded SQLite/history caches, low-memory cache trimming, local import blob URL leak fix and widget bitmap retention fix.",
+    "type": "fix",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Performance",
+        "color": "blue"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
+    "description": "Call and focus handling fixed: videos/calls pause Sonarium, call/SCO-aware resume polling and focus notification retained through long calls; Bluetooth audio effects disabled on remote routes to prevent earbud interference.",
+    "type": "fix",
+    "tags": [
+      {
+        "label": "1.0.9",
+        "color": "blue"
+      },
+      {
+        "label": "Playback",
+        "color": "green"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-31",
     "description": "Android audio focus, Bluetooth routing and MediaService reliability: fixed focus state transitions, delayed/refused focus, ducking recovery, stale callbacks, remote-route noisy handling, media button and session lifecycle updates, stall watchdog and native auto-advance metadata.",
     "type": "fix",
     "tags": [
@@ -2098,7 +2188,9 @@
         "color": "green"
       }
     ],
-    "contributors": ["jecka22lr"]
+    "contributors": [
+      "jecka22lr"
+    ]
   },
   {
     "date": "2026-12-06",

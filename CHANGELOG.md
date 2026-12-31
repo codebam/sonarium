@@ -13,12 +13,17 @@ android audio and focus reliability, Discord RPC fixes, Monochrome fallback fixe
 - Media service lifecycle updates: media-button handling on all start paths, media session release order, accurate available commands and next/previous flags, foreground-service immediate notification, stall watchdog hardening, and native auto-advance metadata/artwork updates.
 - native audio engine stability: persistent native queue sync across re-renders, lookahead updates no longer request play while paused for focus, duplicate state/track events are deduped, repeat-one and repeat-all restart reliably, seek and position handling is finite-checked, and DSP/ReplayGain/preamp values reject NaN or non-finite gain.
 - USB exclusive output clears stale mixer attributes on device changes and DSD fallback, and reports no-DAC correctly instead of a generic unsupported-source error.
+- call and focus handling: transient and can-duck focus loss now pauses instead of playing over videos or calls; resume polling waits out calls/SCO and backs off on refused requests; the foreground notification stays alive while paused for focus so long calls do not lose resume state.
+- Bluetooth earbud interference fix: system audio effects are disabled on Bluetooth/LE/HDMI/remote routes, neutral DSP settings no longer create or rebind effects, and route changes release stale audio effects cleanly.
 
 ### playback and focus
 
 - Monochrome no longer silently switches to YouTube on a Cloudflare challenge, a slow search, a lookup timeout or a cancelled playback check; native challenge search queries are separated from the stream executor so lookups are not queued behind the challenge, and challenge timeouts cover the load retry and interactive budget.
 - Discord Rich Presence host is registered in the Tauri permission manifest and capability, so `api.DiscordPresence` actually works in builds. Native status/error parsing is fixed, application ids are validated as unsigned snowflakes, timestamps convert to milliseconds, SET_ACTIVITY waits for Discord acknowledgement, updates are rate-limited, clear disconnects cleanly, and status fields pass through the SDK.
 - focus handling: modal sheets only trap the topmost dialog, nested sheets close one at a time, Android back blurs a focused text field before closing or navigating, search autofocus respects open dialogs and other text fields, and mobile queue rows are keyboard/D-pad reachable.
+- Android Auto and car support: SonariumMediaService now exposes a MediaLibraryService session with browse/search/playback controls over the queue, automotive metadata and MediaBrowserService intent filters, so Android Auto and car head units show and control Sonarium's own high-quality playback and metadata.
+- PonyDroidOS R / Kyocera GRATINA KYF42 support: hardware keypad navigation and key mapping, no-touchscreen manifest/automotive declarations, compact 320dp layout, outer-screen MediaSession metadata with album artist/duration/lyrics extras, and adaptive low-RAM behavior.
+- low-end and older phones: automatic device-tier detection enables performance mode and reduced work, smaller artwork/widget bitmaps, lower cache budgets, 4 Hz lyrics position updates on reduced work, and safer API 27+ compatibility.
 
 ### plugins and security
 
@@ -29,6 +34,8 @@ android audio and focus reliability, Discord RPC fixes, Monochrome fallback fixe
 ### performance and cleanup
 
 - queue, settings and playback-position persistence only write changed keys, batch and debounce disk saves, flush on backgrounding, and load queue/position keys in parallel; startup defers Jam bridge setup and history retention pruning until after first paint; favorite/playlist/player-bar selectors avoid unrelated re-renders and shuffle skips avoid rebuilding order arrays.
+- mobile network speed: bounded DNS cache, pooled HTTP clients with HTTP/2 windows/keepalive, TCP keepalive and HTTP/2 ping on Android, 1 MiB pipelined stream-proxy chunks, metadata/search/playlist coalescing and caches, and next-track prefetch after local/downloaded playback.
+- memory reductions: smaller SQLite pool/page cache, bounded history reads, React Query and lyrics-translation cache trimming on low memory, fixed local-import blob URL leak, shared image-reveal observer, lower widget bitmap retention, and activity/service listener cleanup.
 - removed remaining desktop-only paths: local plugin loader branch in settings, desktop keyboard-shortcuts settings UI, unused fs watch capability/feature and unused upload plugin wiring, unused desktop branding assets and desktop wording in Android metadata/docs.
 - CI actions bumped to codecov-action v7.2.0 and fetch-metadata v3.1.0.
 
