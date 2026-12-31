@@ -110,8 +110,10 @@ release APK size:
 | --- | --- | --- |
 | 1.0.5 | 95,948,314 | published GitHub release asset metadata (`sonarium-1.0.5.apk`, sha256 `ef69fcdd763bcd003c2c94377d63c4b43b77b731c9e10c93ba0624c87aa06b11`) |
 | 1.0.6 | 95,814,066 | published GitHub release asset metadata (`sonarium-1.0.6.apk`, sha256 `4ef96ef5e64983768d2bf8b81a77d3eb4d4cb6805a93caa4a90fa1d1f5923aba`) |
+| 1.0.8 | 95,958,338 | published GitHub release asset metadata (`sonarium-1.0.8.apk`, sha256 `2b1d67127f2b49b8094f8a091340a0f2b21fdc04e393ec7add009d69c9a4daee`) |
+| 1.0.9 | 93,345,126 | published GitHub release asset metadata (`sonarium-1.0.9.apk`, sha256 `0e162b97d6446bd35679547b2bbfd75211f26232a26d4395a22dbdc1501106f5`) |
 
-startup/PSS on hardware for 1.0.5/1.0.6 release builds: not measured yet. the
+startup/PSS on hardware for release builds: not measured yet. the
 recorded debug numbers are:
 
 - 1.0.0-beta.6 debug on the Nord: cold start 749 ms, app process PSS about
@@ -224,7 +226,7 @@ node scripts/check-apk.mjs \
 - hard cap: 100 MiB (`104,857,600` bytes)
 - growth warning: more than 2 MiB over the last recorded release baseline
 - growth failure: more than 6 MiB over the last recorded release baseline
-- current baseline: 1.0.6 at 95,814,066 bytes (1.0.5 at 95,948,314 bytes is
+- current baseline: 1.0.9 at 93,345,126 bytes (1.0.5, 1.0.6 and 1.0.8 are
   kept as history)
 
 after a release is published and verified, append its exact APK size and

@@ -7,6 +7,7 @@ through ivan's nuclear-mobile fork. same idea, rebuilt for phones.
   notification, lock screen and widget. the native media3 engine is the
   default player on android; the webview player remains available when
   `playback.nativeAudio` is off, see [[playback]]
+- 1.0.9 (re-released 2026-12-31, versionCode 1000090): android audio/focus reliability, Discord RPC fixes, Monochrome fallback fixes, plugin isolation hardening, startup/memory improvements, Android Auto and PonyDroidOS support
 - 1.0.6 (tagged 2026-12-21): exclusive USB output opt-in on Android
   14+, plugin logic worker isolation with CSP without `unsafe-eval`, storage
   breakdown and cache clearing, history retention, baseline profiles and APK
@@ -48,8 +49,8 @@ in the repo.
 
 status
 
-1.0.6 is the current release (annotated `v1.0.6`, published on GitHub and
-GitCafe 2026-12-21). apk releases on
+1.0.9 is the current release (annotated `v1.0.9`, re-released on GitHub and
+GitCafe 2026-12-31, versionCode 1000090). apk releases on
 [github releases](https://github.com/sonariumapp/sonarium/releases), indexed on
-[Komi Store](https://komistore.app/). HoloMarket moderation submission failed
-with HTTP 500 after publication and is still pending; no f-droid yet.
+[Komi Store](https://komistore.app/). HoloMarket/Komi Store release jobs are
+included in tagged releases; no f-droid yet.

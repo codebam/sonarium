@@ -13,9 +13,10 @@ Description: |-
     Sonarium is a music player for Android, forked from Nuclear and rebuilt mobile-first.
 
     * streams from nuclear-related sources (innertube/piped) and plays local files
-    * audio playback runs in the app's webview; media3 runs the media session
-      behind it, so lock screen controls, bluetooth/headphone buttons and audio
-      focus work like a native player
+    * audio playback runs on the native Media3/ExoPlayer engine; the media
+      session service provides the notification, lock screen controls,
+      bluetooth/headphone buttons and audio focus. the WebView player remains
+      the fallback
     * synced lyrics, downloads for offline, playlists, themes
     * no telemetry, no tracking, no ads, no analytics
 
@@ -26,8 +27,10 @@ Repo: https://git.cafe/sonariumapp/sonarium.git
 # Recipe status as of 2026-12-31 (dev tree). Nothing is submitted to fdroiddata,
 # and F-Droid has not built or shipped Sonarium.
 #
-# - Current tagged release: 1.0.8 (v1.0.8 cut 2026-12-26 on GitHub and
-#   GitCafe; versionCode 1000080). v1.0.8 is an annotated tag; the commit
+# - Recipe pinned to 1.0.8 (v1.0.8 cut 2026-12-26 on GitHub and GitCafe;
+#   versionCode 1000080). 1.0.9 is the current app release; its F-Droid entry
+#   has not been added yet (see docs/release-1.0.9-checklist.md). v1.0.8 is
+#   an annotated tag; the commit
 #   below is the peeled tag commit (`git rev-parse v1.0.8^{}`), not the tag
 #   object. Tag object: 088dca496a19b9be10ca94e0acf847e1b2385030; peeled
 #   commit: 5283ac6ebea6b1f90b68c40435b65b7fe35b6fde. The tag exists on both

@@ -86,11 +86,12 @@ installs an apk by itself.
 
 ## stable releases
 
-1.0.0 shipped in december 2026. 1.0.6 is the current tagged release (annotated
-`v1.0.6`, 2026-12-21); GitHub release publication/workflow was still in
-progress when this was written. patch releases follow the same signing key, so
-they upgrade in place. hotfixes are patch releases with a short changelog; a
-published version is never replaced again.
+1.0.0 shipped in december 2026. 1.0.9 is the current tagged release (annotated
+`v1.0.9`, 2026-12-31, versionCode 1000090; re-released the same day with the
+Discord RPC frame fix and artwork placeholder tokens). patch releases follow the
+same signing key, so they upgrade in place. hotfixes are patch releases with a
+short changelog; a published version is only replaced by an explicit
+maintainer-requested re-release.
 
 ## hifi audio
 

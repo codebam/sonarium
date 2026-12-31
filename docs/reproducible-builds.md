@@ -16,7 +16,7 @@ checksum you can compare with the published one.
 | `release-manifest.json` | version, versionCode, tag, commit, size, sha256, abis, signer certificate digest, workflow run url |
 | build provenance attestation | github artifact attestation for the apk, verifiable with `gh attestation verify` |
 
-from 1.0.0, the github draft release gets all three files. beta.10 predates
+from 1.0.0, the github release gets all three files. beta.10 predates
 them and has only the apk. the gitcafe mirror currently gets the apk only;
 see [limits](#limits).
 
@@ -36,7 +36,7 @@ versions used by `.github/workflows/release-android.yml`:
 | node | `24` | `.github/actions/setup-js/action.yml` |
 | pnpm | `12.0.0` | `packageManager` in `package.json` |
 | rust | `stable` at build time; the run log records the exact `rustc -V` | `dtolnay/rust-toolchain@stable` |
-| tauri cli | `2.13.0` | `pnpm-lock.yaml` |
+| tauri cli | `2.13.1` | `pnpm-lock.yaml` |
 | tauri crate | `2.12.7` | `packages/player/src-tauri/Cargo.lock` |
 | tauri-build crate | `2.7.6` | `packages/player/src-tauri/Cargo.lock` |
 
@@ -194,12 +194,14 @@ GitCafe release APKs above. the recipe lives in
 `fdroid/fdroiddata-submission.md`. nothing has been submitted to F-Droid and
 no F-Droid build has been run.
 
-- the recipe pins the current 1.0.6 entry to the peeled `v1.0.6` tag commit
-  (`8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c`, versionName `1.0.6`,
-  versionCode `1000060`; annotated tag object
-  `de1ebd42dea57c6b8eb885b8339a882e2fdad965`) and keeps the previous 1.0.5
-  entry (peeled `v1.0.5` commit `5130e5fff841e41cc1106f0a000d0a25f00bd3f7`,
-  versionName `1.0.5`, versionCode `1000050`). both build the `foss` flavor:
+- the recipe pins the current 1.0.8 entry to the peeled `v1.0.8` tag commit
+  (`5283ac6ebea6b1f90b68c40435b65b7fe35b6fde`, versionName `1.0.8`,
+  versionCode `1000080`; annotated tag object
+  `088dca496a19b9be10ca94e0acf847e1b2385030`) and keeps the previous 1.0.6
+  (peeled `v1.0.6` commit `8cf77e4b6e1f6e31b3a70e296adda1cb542ea09c`, versionCode
+  `1000060`) and 1.0.5 entries (peeled `v1.0.5` commit
+  `5130e5fff841e41cc1106f0a000d0a25f00bd3f7`, versionCode `1000050`). they
+  build the `foss` flavor:
   `cargo tauri android build --apk --target aarch64 armv7 --flavor foss`.
 - the `foss` flavor has no self-updater and no `REQUEST_INSTALL_PACKAGES`
   permission. it is built without upstream signing env vars, so the output is
@@ -213,7 +215,7 @@ no F-Droid build has been run.
   publish F-Droid builds from the GitHub/GitCafe release key flow.
 - the reproducible-build requirements are the same chain described above:
   same tag commit, lockfiles, toolchain versions and build flags. the recipe
-  pins node 24, pnpm 12.0.0, tauri-cli 2.13.0, NDK 28.2.13676358, Gradle
+  pins node 24, pnpm 12.0.0, tauri-cli 2.13.1, NDK 28.2.13676358, Gradle
   8.14.3, AGP 8.11.0 and Kotlin 1.9.25; rustup `stable`, the runner-provided
   SDK build-tools and the F-Droid buildserver image are not pinned.
 - byte-identical output is not achieved or promised yet. `SOURCE_DATE_EPOCH`

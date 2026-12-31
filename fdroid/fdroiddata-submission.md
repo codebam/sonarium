@@ -4,10 +4,12 @@ maintainer-facing. nothing here is submitted yet. this documents the
 metadata file to add to gitlab.com/fdroid/fdroiddata, the MR steps, and
 the known review risks, so the submission is a copy-paste job.
 
-updated 2026-12-31 on `dev`. **1.0.8 is the current tagged release**
+updated 2026-12-31 on `dev`. **This recipe is pinned to 1.0.8**
 (`versionName 1.0.8`, `versionCode 1000080`, annotated tag `v1.0.8` cut
 2026-12-26, tag object `088dca496a19b9be10ca94e0acf847e1b2385030`, peeled
-commit `5283ac6ebea6b1f90b68c40435b65b7fe35b6fde`). the tag exists on GitHub
+commit `5283ac6ebea6b1f90b68c40435b65b7fe35b6fde`). 1.0.9 is the current
+app release; its F-Droid entry has not been added yet
+(`docs/release-1.0.9-checklist.md`). the tag exists on GitHub
 and GitCafe; the GitHub release was published 2026-12-26T13:12:34Z and the
 GitCafe release published after verification. 1.0.7 (`1000070`) and 1.0.6
 (`1000060`, released 2026-12-21) shipped before it; the recipe keeps the 1.0.6
@@ -43,9 +45,10 @@ Description: |-
     Sonarium is a music player for Android, forked from Nuclear and rebuilt mobile-first.
 
     * streams from nuclear-related sources (innertube/piped) and plays local files
-    * audio playback runs in the app's webview; media3 runs the media session
-      behind it, so lock screen controls, bluetooth/headphone buttons and audio
-      focus work like a native player
+    * audio playback runs on the native Media3/ExoPlayer engine; the media
+      session service provides the notification, lock screen controls,
+      bluetooth/headphone buttons and audio focus. the WebView player remains
+      the fallback
     * synced lyrics, downloads for offline, playlists, themes
     * no telemetry, no tracking, no ads, no analytics
 

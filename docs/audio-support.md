@@ -3,7 +3,7 @@
 what sonarium actually supports on android today, with code evidence and honest
 limits. this is a support matrix, not a roadmap.
 
-baseline: `packages/player` at 1.0.5-dev. line numbers refer to the current tree.
+baseline: `packages/player` at 1.0.9. line numbers refer to the current tree.
 
 status meanings:
 
@@ -472,15 +472,16 @@ these have no automated coverage in the tree:
 
 ### ci coverage
 
-ci runs lint and js tests with coverage
-([ci.yml:27](../.github/workflows/ci.yml#L27),
-[ci.yml:40](../.github/workflows/ci.yml#L40)). the build job builds the frontend
-([ci.yml:62](../.github/workflows/ci.yml#L62)).
-the release workflow builds an android apk
-([release-android.yml:70](../.github/workflows/release-android.yml#L70)).
-there are no android unit or instrumentation test sources under
-`packages/player/src-tauri/gen/android/app/src/test` or `.../androidTest` in
-this tree, and ci does not run an android test task.
+ci runs lint, type-check and the changelog check
+([ci.yml:27-34](../.github/workflows/ci.yml#L27-L34)) and js tests with coverage
+([ci.yml:46-47](../.github/workflows/ci.yml#L46-L47)). the build job builds the
+frontend ([ci.yml:82](../.github/workflows/ci.yml#L82)). the release
+workflow builds an android apk
+([release-android.yml:180](../.github/workflows/release-android.yml#L180)).
+kotlin JVM unit tests live under
+`packages/player/src-tauri/gen/android/app/src/test` and ci runs
+`:app:testUniversalGithubDebugUnitTest` ([ci.yml:171-173](../.github/workflows/ci.yml#L171-L173));
+instrumentation/device tests remain absent.
 
 ## unverified claims
 
