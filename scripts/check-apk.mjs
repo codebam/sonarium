@@ -261,6 +261,10 @@ const analyzeElf = (buffer, abi, entryName) => {
     result.problems.push('not little-endian ELF');
     return result;
   }
+  if (elfClass === 2 && buffer.length < 64) {
+    result.problems.push('truncated ELF64 header');
+    return result;
+  }
   result.class = elfClass === 2 ? 'ELF64' : 'ELF32';
   result.machine = buffer.readUInt16LE(18);
 
