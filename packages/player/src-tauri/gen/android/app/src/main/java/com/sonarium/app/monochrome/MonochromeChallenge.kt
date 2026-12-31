@@ -11,11 +11,14 @@ internal object MonochromeChallenge {
   const val URL = "https://monochrome.st/challenge"
   const val ORIGIN = "https://monochrome.st"
 
-  // A dedicated origin keeps the challenge WebView from sharing cookies,
-  // localStorage or IndexedDB with the app's https://tauri.localhost origin.
-  const val BASE_ORIGIN = "https://sonarium-challenge.localhost"
+  // The hosted challenge only posts Turnstile state to parent origins in
+  // its allowlist (tauri://localhost, http://tauri.localhost,
+  // https://tauri.localhost). Use the https tauri origin so messages are
+  // delivered while staying on a separate scheme/origin from the app's
+  // http://tauri.localhost webview.
+  const val BASE_ORIGIN = "https://tauri.localhost"
   const val BASE_URL = "$BASE_ORIGIN/"
-  const val BASE_HOST = "sonarium-challenge.localhost"
+  const val BASE_HOST = "tauri.localhost"
 
   const val BRIDGE_NAME = "SonariumChallenge"
   const val ATTEMPT_TIMEOUT_MS = 8_000

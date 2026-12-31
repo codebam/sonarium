@@ -7,11 +7,11 @@ import org.junit.Test
 
 class MonochromeChallengeTest {
   @Test
-  fun usesAnIsolatedHttpsOrigin() {
+  fun usesTheHttpsTauriOriginAcceptedByTheChallenge() {
     assertTrue(MonochromeChallenge.BASE_URL.startsWith("https://"))
-    assertFalse(MonochromeChallenge.BASE_URL.contains("tauri.localhost"))
-    assertFalse(MonochromeChallenge.BASE_HOST == "tauri.localhost")
-    assertEquals("sonarium-challenge.localhost", MonochromeChallenge.BASE_HOST)
+    assertEquals("https://tauri.localhost/", MonochromeChallenge.BASE_URL)
+    assertEquals("tauri.localhost", MonochromeChallenge.BASE_HOST)
+    assertFalse(MonochromeChallenge.BASE_URL.startsWith("http://"))
   }
 
   @Test
