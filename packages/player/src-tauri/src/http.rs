@@ -15,6 +15,7 @@ const REDACTED_HEADERS: &[&str] = &[
     "set-cookie",
     "x-api-key",
     "x-auth-token",
+    "x-goog-api-key",
 ];
 
 const REDACTED_QUERY_PARAMS: &[&str] = &[
@@ -432,6 +433,16 @@ mod tests {
             assert_eq!(redacted.get("Authorization").unwrap(), "[REDACTED]");
             assert_eq!(redacted.get("COOKIE").unwrap(), "[REDACTED]");
             assert_eq!(redacted.get("X-Api-Key").unwrap(), "[REDACTED]");
+        }
+
+        #[test]
+        fn redacts_x_goog_api_key_header() {
+            let mut headers = HashMap::new();
+            headers.insert("X-Goog-Api-Key".to_string(), "google-secret".to_string());
+
+            let redacted = redact_headers(&headers);
+
+            assert_eq!(redacted.get("X-Goog-Api-Key").unwrap(), "[REDACTED]");
         }
 
         #[test]
