@@ -708,8 +708,23 @@ async fn serve_dir_file(
         );
     }
 
-    let file_path = base_dir.join(safe_name);
-    let file = match tokio::fs::File::open(&file_path).await {
+    let base_canon = match tokio::fs::canonicalize(base_dir).await {
+        Ok(path) => path,
+        Err(_) => {
+            return error_response(StatusCode::NOT_FOUND, "File not found".to_string(), headers)
+        }
+    };
+    let file_path = base_canon.join(safe_name);
+    let canonical = match tokio::fs::canonicalize(&file_path).await {
+        Ok(path) if path.starts_with(&base_canon) => path,
+        Ok(_) => {
+            return error_response(StatusCode::FORBIDDEN, "Invalid filename".to_string(), headers)
+        }
+        Err(_) => {
+            return error_response(StatusCode::NOT_FOUND, "File not found".to_string(), headers)
+        }
+    };
+    let file = match tokio::fs::File::open(&canonical).await {
         Ok(f) => f,
         Err(_) => {
             return error_response(StatusCode::NOT_FOUND, "File not found".to_string(), headers)
