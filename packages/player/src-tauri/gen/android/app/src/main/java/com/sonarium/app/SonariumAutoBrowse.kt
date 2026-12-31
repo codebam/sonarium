@@ -42,8 +42,9 @@ object SonariumAutoBrowse {
       pageSize > MAX_PAGE_SIZE -> MAX_PAGE_SIZE
       else -> pageSize
     }
-    val start = page.coerceAtLeast(0) * size
-    if (start >= items.size) return emptyList()
+    val startLong = page.coerceAtLeast(0).toLong() * size
+    if (startLong >= items.size) return emptyList()
+    val start = startLong.toInt()
     return items.subList(start, minOf(items.size, start + size))
   }
 
