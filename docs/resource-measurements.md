@@ -54,6 +54,14 @@ session. a real battery number needs a 30 to 60 minute screen-off run on a
 release build; this is listed in `docs/playback-test-matrix.md` as a manual
 test instead of a claimed figure.
 
+## low-end devices
+
+no low-RAM, armv7 or Android 8.1/9/10/11 device measurements are recorded yet.
+the low-end policy bounds (device tier, 32 MiB low-RAM cache budget, plugin
+concurrency 1, 300 px artwork cap, 192 px widget artwork) are code-level
+settings listed in `docs/performance.md`; run `scripts/perf-benchmark.py` on
+real hardware and label the build type before comparing them.
+
 ## what this means
 
 - the webview memory cost is the main lower-end risk, not the Rust service

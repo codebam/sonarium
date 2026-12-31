@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Track } from '@nuclearplayer/model';
+
 import {
+  albumArtistFor,
+  mediaSessionDurationMs,
   mediaSessionHasNext,
   mediaSessionHasPrevious,
 } from './androidMediaBridge';
@@ -43,6 +47,50 @@ describe('mediaSessionHasNext', () => {
   it('falls back to the visible index when the shuffle order is unusable', () => {
     const invalid = queue(['a', 'b'], 0, ['a'], 0);
     expect(mediaSessionHasNext(invalid, 'a', 'off', true)).toBe(true);
+  });
+});
+
+describe('albumArtistFor', () => {
+  const track = (overrides: Partial<Track> = {}): Track => ({
+    title: 'Song',
+    artists: [
+      {
+        name: 'Track Artist',
+        roles: [],
+        source: { provider: 'test', id: '1' },
+      },
+    ],
+    source: { provider: 'test', id: 't' },
+    ...overrides,
+  });
+
+  it('prefers album artists and joins multiple names', () => {
+    expect(
+      albumArtistFor(
+        track({
+          album: {
+            title: 'Album',
+            artists: [
+              { name: 'Album One', source: { provider: 'test', id: 'a1' } },
+              { name: 'Album Two', source: { provider: 'test', id: 'a2' } },
+            ],
+            source: { provider: 'test', id: 'al' },
+          },
+        }),
+      ),
+    ).toBe('Album One, Album Two');
+  });
+
+  it('falls back to track artists when the album has none', () => {
+    expect(albumArtistFor(track())).toBe('Track Artist');
+  });
+});
+
+describe('mediaSessionDurationMs', () => {
+  it('uses the live duration first and the track duration as fallback', () => {
+    expect(mediaSessionDurationMs(123.4, 99900)).toBe(123400);
+    expect(mediaSessionDurationMs(0, 123400)).toBe(123400);
+    expect(mediaSessionDurationMs(Number.NaN, undefined)).toBe(0);
   });
 });
 

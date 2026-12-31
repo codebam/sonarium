@@ -290,30 +290,63 @@ class MainActivity : TauriActivity() {
     appWebView?.requestFocus()
   }
 
-  override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-    // Headset/car media keys normally reach the MediaSession; when no session
-    // is active yet (cold start, foreground app) route them to the same JS
-    // transport handler instead of dropping them.
-    val action = when (keyCode) {
-      KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
-      KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
-      KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-      KeyEvent.KEYCODE_HEADSETHOOK,
-      -> "toggle"
-      KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
-      KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "previous"
-      KeyEvent.KEYCODE_MEDIA_STOP -> "pause"
-      else -> null
+  private fun ensureWebViewFocus() {
+    val webView = appWebView ?: return
+    if (!webView.hasFocus()) {
+      webView.requestFocus()
     }
-    val webView = appWebView
-    if (action != null && webView != null) {
-      webView.evaluateJavascript(
-        "(function(){ try { if (window.__NUCLEAR_MEDIA_ACTION__) { window.__NUCLEAR_MEDIA_ACTION__('$action', 0); return true; } } catch (e) {} return false; })()",
-        null,
-      )
+  }
+
+  private fun dispatchMediaAction(action: String) {
+    val webView = appWebView ?: return
+    webView.evaluateJavascript(
+      "(function(){ try { if (window.__NUCLEAR_MEDIA_ACTION__) { window.__NUCLEAR_MEDIA_ACTION__('$action', 0); return true; } } catch (e) {} return false; })()",
+      null,
+    )
+  }
+
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    val keyCode = event.keyCode
+    val mediaAction = PonyKeypadPolicy.mediaAction(keyCode)
+    if (mediaAction != null) {
+      if (event.action == KeyEvent.ACTION_DOWN) {
+        dispatchMediaAction(mediaAction)
+      }
       return true
     }
-    return super.onKeyDown(keyCode, event)
+    val webKey = PonyKeypadPolicy.webKeyName(keyCode)
+    if (webKey != null) {
+      if (event.action == KeyEvent.ACTION_DOWN) {
+        val webView = appWebView
+        if (webView != null) {
+          ensureWebViewFocus()
+          webView.evaluateJavascript(
+            "(function(){ try { var e = new KeyboardEvent('keydown', { key: '$webKey', code: '$webKey', bubbles: true, cancelable: true }); (document.activeElement || window).dispatchEvent(e); } catch (e) {} })()",
+            null,
+          )
+          return true
+        }
+      } else if (event.action == KeyEvent.ACTION_UP) {
+        return true
+      }
+    }
+    if (PonyKeypadPolicy.isClearKey(keyCode)) {
+      // CLEAR acts as backspace: edits text fields and blurs/closes otherwise.
+      ensureWebViewFocus()
+      return super.dispatchKeyEvent(
+        KeyEvent(
+          event.downTime,
+          event.eventTime,
+          event.action,
+          KeyEvent.KEYCODE_DEL,
+          event.repeatCount,
+        ),
+      )
+    }
+    if (event.action == KeyEvent.ACTION_DOWN && PonyKeypadPolicy.isWebViewNativeKey(keyCode)) {
+      ensureWebViewFocus()
+    }
+    return super.dispatchKeyEvent(event)
   }
 
   override fun onPause() {

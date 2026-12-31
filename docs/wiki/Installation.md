@@ -14,6 +14,10 @@ get the apk from
 universal apk, arm64-v8a and armeabi-v7a. arm64 phones use the arm64 slice,
 the app is fat but installs fine either way.
 
+ponydroidos r on kyocera gratina kyf42: see
+[PonyDroidOS R and KYF42](../ponydroidos.md) for keypad controls, adaptive
+layout, outer screen metadata, and testing.
+
 if your file manager refuses, rename the download so it ends in .apk.
 some browsers rename it.
 

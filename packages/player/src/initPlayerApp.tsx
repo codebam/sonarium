@@ -39,6 +39,10 @@ import { initializeQueueStore } from './stores/queue/queueStore';
 import { initializeSettingsStore } from './stores/settingsStore';
 import { initializeShortcutsStore } from './stores/shortcutsStore';
 import { hydrateThemeStore } from './stores/themeStore';
+import {
+  applyDeviceProfileToDocument,
+  detectDeviceProfile,
+} from './utils/deviceProfile';
 import { isAndroidRuntime } from './utils/runtime';
 
 const registerBuiltInYoutubeProvider = () => {
@@ -140,7 +144,6 @@ const initThemes = (marketplaceThemes: Promise<void>) =>
     .then(() => applyThemeFromSettingsIfAny().catch(() => {}));
 
 const startBackgroundTasks = () => {
-  initPerformanceMode();
   initMobileEnhancements();
   initHistoryRetention();
   void initRemoteControl();
@@ -179,11 +182,17 @@ export const initPlayerApp = async (
   ]);
 
   // Apply the persisted mode before the first React paint so explicit light
-  // or dark users do not see the opposite theme flash in.
+  // or dark users do not see the opposite theme flash in. Performance mode is
+  // applied here too: low-end phones should not render one full-effects frame
+  // before the background tasks flatten shading and motion.
+  initPerformanceMode();
   document.documentElement.setAttribute(
     'data-theme',
     getEffectiveDark() ? 'dark' : 'light',
   );
+
+  // Apply PonyDroidOS/KYF42 layout flags before the first React paint.
+  applyDeviceProfileToDocument(detectDeviceProfile());
 
   // Themes, Sonner and plugins inject <style> tags. Some Android WebViews do
   // not attach a stylesheet to those, so adopt them as constructed sheets.

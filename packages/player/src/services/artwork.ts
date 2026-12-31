@@ -2,6 +2,7 @@ import type { Artwork, ArtworkPurpose, ArtworkSet } from '@nuclearplayer/model';
 import { pickArtwork as pickModelArtwork } from '@nuclearplayer/model';
 import { setArtworkUrlFilter } from '@nuclearplayer/ui';
 
+import { isReducedWorkActive, LOW_TIER_MAX_ARTWORK_PX } from './deviceTier';
 import { isRequestBlocked, isStrictOfflineEnabled } from './privacyGuard';
 
 /**
@@ -56,6 +57,20 @@ export const filterArtworkSet = (
  * disallowed remote artwork before scoring so an allowed lower-resolution or
  * differently-purposed item can still be shown instead of a blank cover.
  */
+export const capArtworkTargetPx = (
+  targetPx: number,
+  purpose: ArtworkPurpose,
+  reducedWork: boolean,
+): number => {
+  if (!reducedWork || !Number.isFinite(targetPx) || targetPx <= 0) {
+    return targetPx;
+  }
+  // Thumbnails only need a tiny source; covers still look fine at 300 px on
+  // a phone while avoiding 600-1000 px decodes in the WebView.
+  const cap = purpose === 'thumbnail' ? 128 : LOW_TIER_MAX_ARTWORK_PX;
+  return Math.min(targetPx, cap);
+};
+
 export const pickArtwork = (
   set: ArtworkSet | undefined,
   purpose: ArtworkPurpose,
@@ -66,7 +81,8 @@ export const pickArtwork = (
   if (!allowed) {
     return undefined;
   }
-  return pickModelArtwork(allowed, purpose, targetPx);
+  const target = capArtworkTargetPx(targetPx, purpose, isReducedWorkActive());
+  return pickModelArtwork(allowed, purpose, target);
 };
 
 // UI components render provider artwork directly through <img> / ImageReveal.

@@ -1,35 +1,13 @@
 import type { SettingDefinition } from '@nuclearplayer/plugin-sdk';
 
 import { registerCoreSettings } from '../stores/settingsStore';
+import { isLowEndDevice } from './deviceTier';
 
-const isAndroidMobile =
-  typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
-
-// Oreo and Pie phones still render the WebView UI, but their GPUs and WebView
-// builds are slow enough that the calm defaults need the flattened path from
-// the first launch. Modern phones keep the full shading.
-const isOlderAndroid = (() => {
-  if (!isAndroidMobile) {
-    return false;
-  }
-  const match = navigator.userAgent.match(/Android\s+(\d+)/i);
-  return match ? Number(match[1]) < 10 : false;
-})();
-
-const isLowEndDevice = (() => {
-  if (!isAndroidMobile) {
-    return false;
-  }
-  const deviceMemory = (navigator as Navigator & { deviceMemory?: number })
-    .deviceMemory;
-  if (deviceMemory !== undefined && deviceMemory <= 4) {
-    return true;
-  }
-  return (
-    navigator.hardwareConcurrency !== undefined &&
-    navigator.hardwareConcurrency <= 4
-  );
-})();
+// Low-end signals (low-RAM flag, old Android/WebView, armv7, few cores or
+// <= 4 GB RAM) default performance mode on from the first launch so older
+// phones take the flattened path instead of discovering the toggle. Modern
+// phones keep the full shading.
+const defaultPerformanceMode = isLowEndDevice();
 
 const LANGUAGE_OPTIONS = [
   { value: 'en_US', label: 'English' },
@@ -52,7 +30,7 @@ export const CORE_SETTINGS: SettingDefinition[] = [
     description: 'preferences.appearance.performanceMode.description',
     category: 'appearance',
     kind: 'boolean',
-    default: isOlderAndroid || isLowEndDevice,
+    default: defaultPerformanceMode,
     widget: { type: 'toggle' },
   },
   {

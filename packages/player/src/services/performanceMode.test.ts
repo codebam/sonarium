@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSettingsStore } from '../stores/settingsStore';
+import { resetDeviceTierCache } from './deviceTier';
 import { initPerformanceMode } from './performanceMode';
 
 const SETTING_ID = 'core.appearance.performanceMode';
@@ -11,6 +12,7 @@ describe('initPerformanceMode', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    resetDeviceTierCache();
     useSettingsStore.setState({
       definitions: {
         [SETTING_ID]: {
@@ -32,7 +34,9 @@ describe('initPerformanceMode', () => {
 
   afterEach(() => {
     window.SonariumAndroid = originalAndroid;
+    resetDeviceTierCache();
     delete document.documentElement.dataset.performance;
+    delete document.documentElement.dataset.deviceTier;
   });
 
   it('auto-enables once on a low-RAM device without an explicit setting', async () => {
@@ -42,6 +46,7 @@ describe('initPerformanceMode', () => {
     });
     expect(useSettingsStore.getState().values[SETTING_ID]).toBe(true);
     expect(document.documentElement.dataset.performance).toBe('true');
+    expect(document.documentElement.dataset.deviceTier).toBe('low');
     unsubscribe();
   });
 
@@ -67,6 +72,20 @@ describe('initPerformanceMode', () => {
     await Promise.resolve();
 
     expect(useSettingsStore.getState().values[SETTING_ID]).toBe(false);
+    unsubscribe();
+  });
+
+  it('leaves standard devices alone and marks them standard', async () => {
+    window.SonariumAndroid = { ...originalAndroid };
+    resetDeviceTierCache();
+    useSettingsStore.setState({ values: {} });
+
+    const unsubscribe = initPerformanceMode();
+    await Promise.resolve();
+
+    expect(useSettingsStore.getState().values[SETTING_ID]).toBeUndefined();
+    expect(document.documentElement.dataset.performance).toBe('false');
+    expect(document.documentElement.dataset.deviceTier).toBe('standard');
     unsubscribe();
   });
 });

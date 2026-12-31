@@ -4,6 +4,7 @@ import { applyArtworkUrlFilter } from '@nuclearplayer/ui';
 
 import { setSetting } from '../stores/settingsStore';
 import {
+  capArtworkTargetPx,
   filterArtworkSet,
   filterArtworkUrl,
   filterArtworkUrls,
@@ -117,6 +118,38 @@ describe('artwork strict-offline filtering', () => {
     expect(applyArtworkUrlFilter('asset://localhost/cover.jpg')).toBe(
       'asset://localhost/cover.jpg',
     );
+  });
+
+  it('caps artwork target size in performance mode', () => {
+    expect(capArtworkTargetPx(600, 'cover', false)).toBe(600);
+    expect(capArtworkTargetPx(600, 'cover', true)).toBe(300);
+    expect(capArtworkTargetPx(64, 'thumbnail', true)).toBe(64);
+    expect(capArtworkTargetPx(512, 'thumbnail', true)).toBe(128);
+
+    const set = {
+      items: [
+        {
+          url: 'https://cdn.example.com/big.jpg',
+          width: 1000,
+          height: 1000,
+          purpose: 'cover' as const,
+        },
+        {
+          url: 'https://cdn.example.com/small.jpg',
+          width: 300,
+          height: 300,
+          purpose: 'cover' as const,
+        },
+      ],
+    };
+    document.documentElement.dataset.performance = 'true';
+    try {
+      expect(pickArtwork(set, 'cover', 1000)?.url).toBe(
+        'https://cdn.example.com/small.jpg',
+      );
+    } finally {
+      delete document.documentElement.dataset.performance;
+    }
   });
 
   it('returns undefined instead of an empty-url artwork fallback', () => {

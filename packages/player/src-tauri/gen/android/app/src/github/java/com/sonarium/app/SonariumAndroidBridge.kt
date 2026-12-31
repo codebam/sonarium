@@ -159,6 +159,52 @@ class SonariumAndroidBridge(
   }
 
   @JavascriptInterface
+  fun updateMediaSessionAlbumArtist(albumArtist: String) {
+    SonariumMediaService.updateAlbumArtist(albumArtist)
+  }
+
+  @JavascriptInterface
+  fun updateMediaSessionWithAlbumArtist(
+    title: String,
+    artist: String,
+    album: String,
+    albumArtist: String,
+    artworkUrl: String,
+    isPlaying: Boolean,
+    positionMs: Double,
+    durationMs: Double,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    lyricsLrc: String,
+    lyricsPlain: String,
+    lyricsOffsetMs: Double,
+  ) {
+    SonariumMediaService.update(
+      context,
+      SonariumMediaService.NowPlaying(
+        title = title.ifBlank { "Unknown track" },
+        artist = artist,
+        album = album,
+        artworkUrl = artworkUrl,
+        isPlaying = isPlaying,
+        positionMs = positionMs.toLong().coerceAtLeast(0),
+        durationMs = durationMs.toLong().coerceAtLeast(0),
+        hasPrevious = hasPrevious,
+        hasNext = hasNext,
+        lyricsLrc = lyricsLrc,
+        lyricsPlain = lyricsPlain,
+        lyricsOffsetMs = lyricsOffsetMs.toLong(),
+        albumArtist = albumArtist,
+      ),
+    )
+  }
+
+  @JavascriptInterface
+  fun playbackSetLibrary(itemsJson: String) {
+    try { SonariumMediaService.setLibrary(itemsJson) } catch (_: Throwable) {}
+  }
+
+  @JavascriptInterface
   fun openExternalUrl(url: String) {
     // Only allow web links out of the bridge; never intent schemes.
     val uri = Uri.parse(url)

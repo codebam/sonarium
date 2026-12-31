@@ -83,6 +83,19 @@ adb shell dumpsys webviewupdate | head -12
 The raw stock-image failures and full run notes are kept with the maintainer's
 release testing reports.
 
+## low-end and older Android checks
+
+- run the light profile on an Android 8.1/API 27 and 9/API 28 emulator with a
+  current WebView (stock 61/66 is too old), and on a low-RAM (1-2 GB) or armv7
+  phone if one is available
+- verify `html[data-performance='true']`, `data-device-tier`, capped dashboard
+  shelves, no backdrop blur/marquee/vinyl animation, and that the performance
+  mode toggle in Preferences still turns it off and stays off after restart
+- verify the widget still updates and renders cover art (downscaled to 192 px
+  on low-RAM), and that `dumpsys meminfo` does not grow while browsing
+- no low-end hardware or armv7 run is recorded yet; note the device model,
+  build type and API level in the report
+
 ## profiles
 
 ### light (`scripts/sonarium-light.py`)

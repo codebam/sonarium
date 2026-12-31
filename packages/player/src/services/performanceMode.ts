@@ -3,6 +3,7 @@ import {
   setSetting,
   useSettingsStore,
 } from '../stores/settingsStore';
+import { getDeviceTierProfile } from './deviceTier';
 
 const PERFORMANCE_SETTING_ID = 'core.appearance.performanceMode';
 
@@ -26,6 +27,10 @@ const apply = (): void => {
   if (root.dataset.performance !== next) {
     root.dataset.performance = next;
   }
+  const tier = getDeviceTierProfile().tier;
+  if (root.dataset.deviceTier !== tier) {
+    root.dataset.deviceTier = tier;
+  }
 };
 
 const LOW_RAM_AUTO_KEY = 'sonarium.lowRam.performanceApplied.v1';
@@ -38,10 +43,25 @@ const markLowRamApplied = (): void => {
   }
 };
 
+const isLowEndDeviceForAutoMode = (): boolean => {
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    if (
+      root.dataset.lowRam === 'true' ||
+      root.dataset.kyf42 === 'true' ||
+      root.dataset.keypad === 'true'
+    ) {
+      return true;
+    }
+  }
+  return getDeviceTierProfile().tier === 'low';
+};
+
 export const initPerformanceMode = (): (() => void) => {
-  // Auto-enable once on a low-RAM device. The user can turn it off afterwards
-  // and the flag keeps it off on the next launch. Never override a setting the
-  // user already persisted (for example after a backup restore or upgrade).
+  // Auto-enable once on a low-end device (low-RAM, few cores, old Android or
+  // armv7). The user can turn it off afterwards and the flag keeps it off on
+  // the next launch. Never override a setting the user already persisted (for
+  // example after a backup restore or upgrade).
   try {
     let alreadyApplied = false;
     try {
@@ -51,10 +71,7 @@ export const initPerformanceMode = (): (() => void) => {
     }
     const hasExplicitValue =
       useSettingsStore.getState().values[PERFORMANCE_SETTING_ID] !== undefined;
-    if (
-      window.SonariumAndroid?.isLowRamDevice?.() === true &&
-      !alreadyApplied
-    ) {
+    if (isLowEndDeviceForAutoMode() && !alreadyApplied) {
       if (hasExplicitValue) {
         markLowRamApplied();
       } else {

@@ -147,6 +147,38 @@ these are code-level bounds in place, not device measurements yet:
 measure idle/total PSS before and after on the same release APK with
 `scripts/perf-benchmark.py`; debug numbers stay labelled debug.
 
+## low-end devices
+
+code-level behavior for low-end and older phones (not device measurements
+yet; measure on hardware with `scripts/perf-benchmark.py` before claiming
+numbers):
+
+- device tier detection lives in `packages/player/src/services/deviceTier.ts`
+  (user-agent Android/WebView version, `navigator.deviceMemory`,
+  `hardwareConcurrency`, optional native `isLowRamDevice` and a future
+  `getDeviceCapabilities` JSON bridge, `saveData`/2g). low-RAM flag, Android
+  below 10, WebView below 80, 32-bit ABI, <= 4 GB RAM or <= 4 cores on a
+  phone default performance mode on once; the user toggle still wins on later
+  launches
+- `data-device-tier` and `data-performance` are applied before the first React
+  paint in `initPlayerApp`, so low-end phones do not render a full-effects
+  frame first
+- performance/power-save stops CSS animations, transitions, backdrop blur,
+  shadows, gradients and infinite marquee/vinyl layers, sets `will-change:
+  auto`, caps artwork targets (300 px covers, 128 px thumbnails) and ticks the
+  lyric position at 4 Hz instead of every animation frame
+- plugin hydration compiles one plugin at a time on low-end (three otherwise)
+  and defers the update check longer; stream prefetch and dominant-color
+  extraction already skip under performance/power-save
+- native `DeviceTierPolicy.kt` is a pure helper with JVM tests; native cache
+  trimming drops to 32 MiB on low-RAM (16 MiB when storage is low), widget
+  artwork is downscaled to 192 px on low-RAM (512 px otherwise), and
+  `SonariumApplication` releases caches on `onTrimMemory` and `onLowMemory`
+- the JS bridge does not yet expose `getDeviceCapabilities` (SDK, total RAM,
+  cores, 32-bit ABI, WebView major); wire `DeviceTierPolicy.detect` into a
+  bridge method returning that JSON when main-activity work allows. until then
+  the frontend uses the user agent, navigator hints and `isLowRamDevice`
+
 ## release APK size and trimming checks
 
 `scripts/check-apk.mjs` is a pure Node checker for a universal release APK:

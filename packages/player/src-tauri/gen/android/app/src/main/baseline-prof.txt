@@ -23,6 +23,8 @@ HSPLcom/sonarium/app/WryActivity;->onStart()V
 HSPLcom/sonarium/app/WryActivity;->onResume()V
 HSPLcom/sonarium/app/WryActivity;->onWindowFocusChanged(Z)V
 HSPLcom/sonarium/app/WryActivity;->setWebView(Lcom/sonarium/app/RustWebView;)V
+HSPLcom/sonarium/app/SonariumApplication;->onCreate()V
+HSPLcom/sonarium/app/SonariumApplication;->onTrimMemory(I)V
 HSPLcom/sonarium/app/MainActivity;-><init>()V
 HSPLcom/sonarium/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
 HSPLcom/sonarium/app/MainActivity;->onWebViewCreate(Landroid/webkit/WebView;)V

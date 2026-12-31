@@ -1,5 +1,6 @@
 package com.sonarium.app
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.StatFs
 import android.util.Log
@@ -70,13 +71,24 @@ object SonariumCacheManager {
     }
   }
 
+  private fun isLowRam(context: Context): Boolean {
+    return try {
+      (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+        ?.isLowRamDevice == true
+    } catch (_: Throwable) {
+      false
+    }
+  }
+
+  private fun cacheBudget(context: Context, lowStorage: Boolean): Long = when {
+    lowStorage -> CacheBudget.LOW_STORAGE_BUDGET_BYTES
+    isLowRam(context) -> DeviceTierPolicy.LOW_TIER_CACHE_BUDGET_BYTES
+    else -> CacheBudget.DEFAULT_BUDGET_BYTES
+  }
+
   private fun trimIfNeededNow(context: Context, webView: WebView?, reason: String) {
     val lowStorage = isLowStorage(context)
-    val budget = if (lowStorage) {
-      CacheBudget.LOW_STORAGE_BUDGET_BYTES
-    } else {
-      CacheBudget.DEFAULT_BUDGET_BYTES
-    }
+    val budget = cacheBudget(context, lowStorage)
     val cacheDir = context.cacheDir
     val cacheDirBytes = CacheBudget.sizeBytes(cacheDir)
     val webViewBytes = webViewCacheBytes(context)

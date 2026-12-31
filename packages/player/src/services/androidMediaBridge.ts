@@ -26,14 +26,67 @@ type Snapshot = {
   hasPrevious: boolean;
   hasNext: boolean;
   durationMs: number;
+  albumArtist: string;
   artworkUrl: string;
 };
 
-const bridge = () =>
+type ExtendedMediaBridge = NonNullable<Window['SonariumAndroid']> & {
+  /**
+   * PonyDroidOS Outer Lab reads MediaMetadata album artist and duration.
+   * Native adds this method later; normal Android keeps using
+   * updateMediaSession below until then.
+   */
+  updateMediaSessionWithAlbumArtist?: (
+    title: string,
+    artist: string,
+    album: string,
+    albumArtist: string,
+    artworkUrl: string,
+    isPlaying: boolean,
+    positionMs: number,
+    durationMs: number,
+    hasPrevious: boolean,
+    hasNext: boolean,
+    lyricsLrc: string,
+    lyricsPlain: string,
+    lyricsOffsetMs: number,
+  ) => void;
+};
+
+const bridge = (): ExtendedMediaBridge | undefined =>
   typeof window !== 'undefined' &&
   typeof window.SonariumAndroid?.updateMediaSession === 'function'
-    ? window.SonariumAndroid
+    ? (window.SonariumAndroid as ExtendedMediaBridge)
     : undefined;
+
+export const albumArtistFor = (track: Track): string => {
+  const albumArtists = track.album?.artists
+    ?.map((artist) => artist.name?.trim())
+    .filter(Boolean)
+    .join(', ');
+  if (albumArtists) {
+    return albumArtists;
+  }
+  return (
+    track.artists
+      ?.map((artist) => artist.name?.trim())
+      .filter(Boolean)
+      .join(', ') ?? ''
+  );
+};
+
+export const mediaSessionDurationMs = (
+  durationSeconds: number,
+  trackDurationMs?: number,
+): number => {
+  if (Number.isFinite(durationSeconds) && durationSeconds > 0) {
+    return Math.max(0, Math.round(durationSeconds * 1000));
+  }
+  if (Number.isFinite(trackDurationMs) && (trackDurationMs ?? 0) > 0) {
+    return Math.max(0, Math.round(trackDurationMs ?? 0));
+  }
+  return 0;
+};
 
 export const haptic = (kind: 'light' | 'medium' | 'heavy' = 'light') => {
   try {
@@ -175,6 +228,18 @@ export const initAndroidMediaBridge = () => {
         }
         useSoundStore.getState().seekTo(positionMs / 1000);
         break;
+      case 'play-index': {
+        if (!Number.isInteger(positionMs) || positionMs < 0) {
+          break;
+        }
+        const state = useQueueStore.getState();
+        if (positionMs >= state.items.length) {
+          break;
+        }
+        state.goToIndex(positionMs);
+        playbackManager.play();
+        break;
+      }
     }
   };
 
@@ -270,12 +335,6 @@ export const initAndroidMediaBridge = () => {
       resetLyricsOffsetMs();
     }
 
-    const durationSeconds =
-      Number.isFinite(sound.duration) && sound.duration > 0
-        ? sound.duration
-        : Number.isFinite(item.track.durationMs)
-          ? (item.track.durationMs ?? 0) / 1000
-          : 0;
     const seekSeconds = Number.isFinite(sound.seek)
       ? Math.max(0, sound.seek)
       : 0;
@@ -291,7 +350,11 @@ export const initAndroidMediaBridge = () => {
         shuffleEnabled,
       ),
       hasNext: mediaSessionHasNext(queue, item.id, repeatMode, shuffleEnabled),
-      durationMs: Math.max(0, Math.round(durationSeconds * 1000)),
+      durationMs: mediaSessionDurationMs(
+        Number.isFinite(sound.duration) ? sound.duration : 0,
+        item.track.durationMs,
+      ),
+      albumArtist: albumArtistFor(item.track),
       artworkUrl: artworkFor(item.track),
     };
 
@@ -314,6 +377,7 @@ export const initAndroidMediaBridge = () => {
       last.isPlaying !== snapshot.isPlaying ||
       last.hasPrevious !== snapshot.hasPrevious ||
       last.hasNext !== snapshot.hasNext ||
+      last.albumArtist !== snapshot.albumArtist ||
       last.artworkUrl !== snapshot.artworkUrl ||
       Math.abs(last.durationMs - snapshot.durationMs) > 1000;
 
@@ -328,20 +392,43 @@ export const initAndroidMediaBridge = () => {
     const track = item.track;
     try {
       const cachedLyrics = mediaLyrics.get(snapshot.itemId);
-      native.updateMediaSession?.(
-        track.title ?? 'Unknown track',
-        track.artists?.map((a) => a.name).join(', ') || 'Unknown artist',
-        track.album?.title ?? '',
-        snapshot.artworkUrl,
-        snapshot.isPlaying,
-        Math.round(seekSeconds * 1000),
-        snapshot.durationMs,
-        snapshot.hasPrevious,
-        snapshot.hasNext,
-        cachedLyrics?.lrc ?? '',
-        cachedLyrics?.plain ?? '',
-        getLyricsOffsetMs(),
-      );
+      const title = track.title ?? 'Unknown track';
+      const artist =
+        track.artists?.map((a) => a.name).join(', ') || 'Unknown artist';
+      const album = track.album?.title ?? '';
+      const positionMs = Math.round(seekSeconds * 1000);
+      if (typeof native.updateMediaSessionWithAlbumArtist === 'function') {
+        native.updateMediaSessionWithAlbumArtist(
+          title,
+          artist,
+          album,
+          snapshot.albumArtist,
+          snapshot.artworkUrl,
+          snapshot.isPlaying,
+          positionMs,
+          snapshot.durationMs,
+          snapshot.hasPrevious,
+          snapshot.hasNext,
+          cachedLyrics?.lrc ?? '',
+          cachedLyrics?.plain ?? '',
+          getLyricsOffsetMs(),
+        );
+      } else {
+        native.updateMediaSession?.(
+          title,
+          artist,
+          album,
+          snapshot.artworkUrl,
+          snapshot.isPlaying,
+          positionMs,
+          snapshot.durationMs,
+          snapshot.hasPrevious,
+          snapshot.hasNext,
+          cachedLyrics?.lrc ?? '',
+          cachedLyrics?.plain ?? '',
+          getLyricsOffsetMs(),
+        );
+      }
       requestLyrics(item);
     } catch {
       // Native bridge unavailable (e.g. during reload); try again next tick.

@@ -2,6 +2,7 @@ import { usePluginStore } from '../../stores/pluginStore';
 import { useStartupStore } from '../../stores/startupStore';
 import { errorMessage } from '../../utils/errorMessage';
 import { isAndroidRuntime } from '../../utils/runtime';
+import { isLowEndDevice } from '../deviceTier';
 import { providersHost } from '../providersHost';
 import { createPluginAPI } from './createPluginAPI';
 import { checkAndUpdatePlugins } from './pluginAutoUpdate';
@@ -74,8 +75,10 @@ export const hydratePluginsFromRegistry = async (): Promise<void> => {
 
     // Compile in parallel with a small cap: one plugin at a time made startup
     // scale with the number of installed plugins. Three keeps esbuild-wasm and
-    // the phone's memory in check.
-    await runWithConcurrency(entries, 3, async (entry) => {
+    // the phone's memory in check; low-end phones compile one at a time so the
+    // wasm heap and CPU do not fight the first frame.
+    const pluginConcurrency = isLowEndDevice() ? 1 : 3;
+    await runWithConcurrency(entries, pluginConcurrency, async (entry) => {
       if (isAndroid && entry.id === 'nuclear-mini-player') {
         return;
       }
@@ -187,9 +190,10 @@ const schedulePluginUpdateCheck = (): void => {
       console.warn('Plugin update check failed', error);
     });
   };
+  const lowEnd = isLowEndDevice();
   if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(run, { timeout: 15_000 });
+    requestIdleCallback(run, { timeout: lowEnd ? 30_000 : 15_000 });
     return;
   }
-  setTimeout(run, 5_000);
+  setTimeout(run, lowEnd ? 10_000 : 5_000);
 };

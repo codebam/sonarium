@@ -203,6 +203,43 @@ html[data-power-save='true'] {
   outline-offset: 2px;
 }
 
+/* Keypad phones: programmatic .focus() from D-pad navigation must stay
+   visible even when the WebView does not flag the element as :focus-visible. */
+html[data-keypad='true'] :focus,
+html[data-keypad-nav='true'] :focus {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* PonyDroidOS / KYF42 and other 320dp phones. Keep 44px targets, tighten
+   chrome and fit two grid cards per row. */
+html[data-compact='true'] header {
+  gap: 0.25rem;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+html[data-compact='true'] [data-testid='search-box'] {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+html[data-compact='true'] [role='grid'] {
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+html[data-compact='true'] .surface-background {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+html[data-kyf42='true'] *,
+html[data-low-ram='true'] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 [data-transitions='suspended'],
 [data-transitions='suspended'] * {
   transition: none !important;
@@ -654,4 +691,32 @@ html[data-custom-wallpaper='true'][data-android='true'] .surface-popover {
   box-shadow: none !important;
   text-shadow: none !important;
   image-rendering: auto !important;
+  will-change: auto !important;
+}
+
+/* The marquee and vinyl spin are infinite compositor layers. Flatten them
+   like reduced motion instead of letting them jump to an end frame. */
+html[data-performance='true'] .nuclear-marquee-mask,
+html[data-power-save='true'] .nuclear-marquee-mask {
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+}
+
+html[data-performance='true'] .nuclear-marquee-animate,
+html[data-performance='true'] .nuclear-vinyl-spin,
+html[data-performance='true'] .nuclear-eq-bar,
+html[data-performance='true'] .sonarium-sonar,
+html[data-power-save='true'] .nuclear-marquee-animate,
+html[data-power-save='true'] .sonarium-sonar {
+  animation: none !important;
+  transform: none !important;
+  will-change: auto !important;
+}
+
+html[data-performance='true'] .nuclear-marquee-animate,
+html[data-power-save='true'] .nuclear-marquee-animate {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

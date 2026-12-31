@@ -7,6 +7,16 @@ const TEXT_ENTRY_SELECTOR = [
 export const isTextEntryElement = (node: Element | null): node is HTMLElement =>
   node instanceof HTMLElement && node.matches(TEXT_ENTRY_SELECTOR);
 
+export const isTextEntryEmpty = (element: Element): boolean => {
+  if (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement
+  ) {
+    return element.value.length === 0;
+  }
+  return (element.textContent ?? '').length === 0;
+};
+
 export const blurActiveTextEntry = (): boolean => {
   const active = document.activeElement;
   if (!isTextEntryElement(active)) {

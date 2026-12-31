@@ -53,11 +53,37 @@ class SonariumWidgetProvider : AppWidgetProvider() {
         lastArt = null
         return
       }
-      lastArt = art
+      lastArt = scaledArtwork(context, art)
 
       val views = buildViews(context, lastTitle, lastArtist, lastIsPlaying, lastArt)
       for (id in ids) {
         mgr.updateAppWidget(id, views)
+      }
+    }
+
+    private fun isLowRam(context: Context): Boolean {
+      return try {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)
+          ?.isLowRamDevice == true
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    // The widget image is 48dp; pinning a 1000px decoded cover in a static
+    // field wastes RAM and can exceed the RemoteViews binder budget.
+    private fun scaledArtwork(context: Context, art: Bitmap?): Bitmap? {
+      if (art == null) return null
+      val maxPx = DeviceTierPolicy.widgetArtworkMaxPx(isLowRam(context))
+      val longest = maxOf(art.width, art.height)
+      if (longest <= maxPx || longest <= 0) return art
+      val scale = maxPx.toFloat() / longest.toFloat()
+      val targetWidth = maxOf(1, (art.width * scale).toInt())
+      val targetHeight = maxOf(1, (art.height * scale).toInt())
+      return try {
+        Bitmap.createScaledBitmap(art, targetWidth, targetHeight, true)
+      } catch (_: Throwable) {
+        art
       }
     }
 

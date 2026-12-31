@@ -48,6 +48,7 @@ import { GlobalShortcuts } from '../shortcuts';
 import { useLayoutStore } from '../stores/layoutStore';
 import { useSettingsModalStore } from '../stores/settingsModalStore';
 import { useStartupStore } from '../stores/startupStore';
+import { initDeviceProfile } from '../utils/deviceProfile';
 import { blurActiveTextEntry } from '../utils/focus';
 
 const RootComponent = () => {
@@ -82,6 +83,7 @@ const RootComponent = () => {
     return () => cancelAnimationFrame(frame);
   }, []);
   useEffect(() => {
+    const stopDeviceProfile = initDeviceProfile();
     if (
       typeof navigator !== 'undefined' &&
       /Android/i.test(navigator.userAgent)
@@ -97,6 +99,7 @@ const RootComponent = () => {
     } catch {
       // Ignore on mobile WebView
     }
+    return stopDeviceProfile;
   }, []);
 
   const isMobileEnv = () =>
