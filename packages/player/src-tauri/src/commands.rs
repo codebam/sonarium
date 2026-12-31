@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use tauri::{command, AppHandle, Emitter, Manager, State};
 use tokio_util::sync::CancellationToken;
 use zip::ZipArchive;
@@ -540,6 +540,39 @@ fn sanitize_reqwest_error(error: reqwest::Error) -> reqwest::Error {
     error.without_url()
 }
 
+const DOWNLOAD_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
+
+static DOWNLOAD_RANGE_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+static DOWNLOAD_STREAM_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+fn download_range_client() -> Result<&'static reqwest::Client, String> {
+    DOWNLOAD_RANGE_CLIENT
+        .get_or_init(|| {
+            crate::net::http_client_builder()
+                .user_agent(DOWNLOAD_USER_AGENT)
+                .timeout(std::time::Duration::from_secs(120))
+                .connect_timeout(std::time::Duration::from_secs(20))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(|e| e.clone())
+}
+
+fn download_stream_client() -> Result<&'static reqwest::Client, String> {
+    DOWNLOAD_STREAM_CLIENT
+        .get_or_init(|| {
+            crate::net::http_client_builder()
+                .user_agent(DOWNLOAD_USER_AGENT)
+                .connect_timeout(std::time::Duration::from_secs(20))
+                .read_timeout(std::time::Duration::from_secs(300))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(|e| e.clone())
+}
+
 /// Keep only the origin before a URL reaches the log. Signed media URLs put
 /// credentials in the query or the path, and the path can also carry the
 /// caller IP. The host is enough to diagnose a download failure.
@@ -573,7 +606,6 @@ pub async fn download_file(
     // A range response should never be much larger than the requested chunk.
     const MAX_RANGE_BODY_BYTES: usize = (CHUNK_SIZE as usize) * 2;
     const MAX_DOWNLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-    const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 
     check_download_url(&url, crate::offline::is_strict_offline())?;
 
@@ -650,16 +682,8 @@ pub async fn download_file(
 
         log::info!("Downloading {} to {:?}", log_url(&url), dest_path);
 
-        let client = crate::net::http_client_builder()
-            .user_agent(USER_AGENT)
-            .timeout(Duration::from_secs(120))
-            .connect_timeout(Duration::from_secs(20))
-            .build()?;
-        let stream_client = crate::net::http_client_builder()
-            .user_agent(USER_AGENT)
-            .connect_timeout(Duration::from_secs(20))
-            .read_timeout(Duration::from_secs(120))
-            .build()?;
+        let client = download_range_client()?;
+        let stream_client = download_stream_client()?;
 
         if let Some(parent) = dest_path.parent() {
             fs::create_dir_all(parent)?;
@@ -845,12 +869,7 @@ pub async fn download_file(
                 )
                 .await?;
             } else if status == StatusCode::RANGE_NOT_SATISFIABLE {
-                let fallback_client = crate::net::http_client_builder()
-                    .user_agent(USER_AGENT)
-                    .timeout(Duration::from_secs(300))
-                    .connect_timeout(Duration::from_secs(20))
-                    .build()?;
-                let resp = fallback_client
+                let resp = stream_client
                     .get(url)
                     .send()
                     .await

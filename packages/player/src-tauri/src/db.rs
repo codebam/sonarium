@@ -1,19 +1,24 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqliteSynchronous};
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
+};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_POOL_CONNECTIONS: u32 = 4;
+const SQLITE_CACHE_KIB: i64 = 2048;
 
 pub fn configure(options: SqliteConnectOptions) -> SqliteConnectOptions {
     options
         .journal_mode(SqliteJournalMode::Wal)
         // WAL keeps NORMAL durable across app crashes while skipping an fsync
-        // per commit. Keep the page cache bounded per connection (KiB).
+        // per commit. Keep the page cache bounded per connection (KiB); the
+        // history database is small, so 2 MiB per connection is plenty.
         .synchronous(SqliteSynchronous::Normal)
         .foreign_keys(true)
         .busy_timeout(BUSY_TIMEOUT)
-        .pragma("cache_size", "-8192")
+        .pragma("cache_size", format!("-{SQLITE_CACHE_KIB}"))
         .pragma("temp_store", "MEMORY")
 }
 
@@ -29,7 +34,12 @@ pub async fn open(path: &Path) -> Result<SqlitePool, String> {
             .create_if_missing(true),
     );
 
-    SqlitePool::connect_with(options)
+    // sqlx defaults to 10 connections; each one carries its own page cache.
+    // History access is low-concurrency, so a small pool caps the worst-case
+    // Rust heap (4 connections x 2 MiB cache) instead of ~80 MiB.
+    SqlitePoolOptions::new()
+        .max_connections(MAX_POOL_CONNECTIONS)
+        .connect_with(options)
         .await
         .map_err(|err| format!("Failed to open database: {err}"))
 }
@@ -145,7 +155,8 @@ mod tests {
         assert_eq!(synchronous, 1);
         assert_eq!(foreign_keys, 1);
         assert_eq!(busy_timeout, 5_000);
-        assert_eq!(cache_size, -8_192);
+        assert_eq!(cache_size, -SQLITE_CACHE_KIB);
+        assert_eq!(pool.options().get_max_connections(), MAX_POOL_CONNECTIONS);
         pool.close().await;
     }
 

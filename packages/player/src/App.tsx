@@ -11,6 +11,7 @@ import { Platform, PlatformProvider } from '@nuclearplayer/ui';
 import { useHistoryRecoveryNotice } from './hooks/useHistoryRecoveryNotice';
 import { usePowerSaveMode } from './hooks/usePowerSaveMode';
 import { routeTree } from './routeTree.gen';
+import { registerPressureCacheHandler } from './services/cacheControl';
 import { mountNavigationRouter } from './services/navigationHost';
 import { useSettingsStore } from './stores/settingsStore';
 
@@ -18,7 +19,10 @@ const router = createRouter({ routeTree });
 const defaultQueryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      gcTime: 5 * 60_000,
+      // Browsing routes used to keep every fetched artist/album/search result
+      // for five minutes; two minutes still covers back navigation on mobile
+      // while letting stale pages leave the JS heap sooner.
+      gcTime: 2 * 60_000,
       staleTime: 60_000,
       refetchOnWindowFocus: false,
       retry: 1,
@@ -31,6 +35,11 @@ declare module '@tanstack/react-router' {
     router: typeof router;
   }
 }
+
+const QueryCacheTrim: FC<{ client: QueryClient }> = ({ client }) => {
+  useEffect(() => registerPressureCacheHandler(() => client.clear()), [client]);
+  return null;
+};
 
 type AppProps = {
   routerProp?: typeof router;
@@ -49,11 +58,14 @@ const App: FC<AppProps> = ({ routerProp, queryClientProp }) => {
     mountNavigationRouter(activeRouter);
   }, [activeRouter]);
 
+  const queryClient = queryClientProp ?? defaultQueryClient;
+
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <PlatformProvider platform={platform() as Platform}>
         <I18nextProvider i18n={i18n}>
-          <QueryClientProvider client={queryClientProp ?? defaultQueryClient}>
+          <QueryClientProvider client={queryClient}>
+            <QueryCacheTrim client={queryClient} />
             <RouterProvider router={activeRouter} />
           </QueryClientProvider>
         </I18nextProvider>

@@ -10,6 +10,7 @@ use base64::{
     Engine,
 };
 use log::debug;
+use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::command;
 
@@ -64,6 +65,38 @@ static VISITOR_DATA: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::cons
 // client, and short requests for the player/fallback lookups themselves.
 const INNERTUBE_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const STREAM_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+
+static INNERTUBE_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+static STREAM_PROBE_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+// Reuse one pooled client per role so cold-start lookups, retries and probes
+// share the TLS session instead of paying a DNS/TCP/TLS handshake every call.
+fn innertube_client() -> Result<&'static reqwest::Client, String> {
+    INNERTUBE_CLIENT
+        .get_or_init(|| {
+            crate::net::http_client_builder()
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(20))
+                .build()
+                .map_err(|e| format!("Failed to create InnerTube HTTP client: {e}"))
+        })
+        .as_ref()
+        .map_err(|e| e.clone())
+}
+
+fn stream_probe_client() -> Result<&'static reqwest::Client, String> {
+    STREAM_PROBE_CLIENT
+        .get_or_init(|| {
+            crate::net::http_client_builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(STREAM_PROBE_TIMEOUT)
+                .timeout(STREAM_PROBE_TIMEOUT)
+                .build()
+                .map_err(|e| format!("Failed to create stream probe HTTP client: {e}"))
+        })
+        .as_ref()
+        .map_err(|e| e.clone())
+}
 
 fn parse_duration_text(text: &str) -> Option<f64> {
     let parts: Vec<f64> = text
@@ -196,10 +229,7 @@ async fn get_visitor_data(client: &reqwest::Client) -> String {
 }
 
 async fn innertube_search(query: &str, limit: u32) -> Result<Vec<YtdlpSearchResult>, String> {
-    let client = crate::net::http_client_builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = innertube_client()?;
 
     let body = serde_json::json!({
         "context": {
@@ -446,7 +476,7 @@ const STREAM_PROBE_RANGE: &str = "bytes=1048576-1048577";
 // only useful check is one that uses the same UA. A 401/403/3xx here means the
 // URL is already dead for playback and the caller should move on to the next
 // client.
-async fn is_playable_stream_url(_client: &reqwest::Client, url: &str) -> bool {
+async fn is_playable_stream_url(url: &str) -> bool {
     let parsed = match reqwest::Url::parse(url) {
         Ok(parsed) => parsed,
         Err(_) => return false,
@@ -456,11 +486,7 @@ async fn is_playable_stream_url(_client: &reqwest::Client, url: &str) -> bool {
         return false;
     }
     let user_agent = crate::stream_server::user_agent_for_url(url);
-    let Ok(probe_client) = crate::net::http_client_builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(STREAM_PROBE_TIMEOUT)
-        .build()
-    else {
+    let Ok(probe_client) = stream_probe_client() else {
         return false;
     };
     match probe_client
@@ -497,12 +523,9 @@ fn is_live_player_response(json: &serde_json::Value) -> bool {
 
 async fn innertube_get_stream(target: &str) -> Result<YtdlpStreamInfo, String> {
     let video_id = extract_video_id(target);
-    let client = crate::net::http_client_builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = innertube_client()?;
 
-    let cached_visitor_data = get_visitor_data(&client).await;
+    let cached_visitor_data = get_visitor_data(client).await;
     const EXTRACTION_ATTEMPTS: usize = 4;
 
     for attempt in 0..EXTRACTION_ATTEMPTS {
@@ -511,7 +534,7 @@ async fn innertube_get_stream(target: &str) -> Result<YtdlpStreamInfo, String> {
         let visitor_data = if attempt == 0 {
             cached_visitor_data.clone()
         } else {
-            fetch_visitor_data(&client).await
+            fetch_visitor_data(client).await
         };
         let clients = innertube_clients(&visitor_data);
 
@@ -558,7 +581,7 @@ async fn innertube_get_stream(target: &str) -> Result<YtdlpStreamInfo, String> {
                 .unwrap()
                 .to_string();
 
-            if !is_playable_stream_url(&client, &stream_url).await {
+            if !is_playable_stream_url(&stream_url).await {
                 log::warn!("[yt-dlp] {client_name} stream is unplayable, trying next client");
                 continue;
             }
@@ -650,7 +673,7 @@ async fn innertube_get_stream(target: &str) -> Result<YtdlpStreamInfo, String> {
             .unwrap()
             .to_string();
 
-        if !is_playable_stream_url(&client, &stream_url).await {
+        if !is_playable_stream_url(&stream_url).await {
             debug!("[yt-dlp] Piped stream from {base} is unplayable, trying next instance");
             continue;
         }
@@ -715,10 +738,7 @@ async fn innertube_get_playlist(url: &str) -> Result<YtdlpPlaylistInfo, String> 
         url.trim().to_string()
     };
 
-    let client = crate::net::http_client_builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = innertube_client()?;
 
     let body = serde_json::json!({
         "context": {

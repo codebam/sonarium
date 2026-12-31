@@ -29,6 +29,9 @@ the webview dominates. the app process itself is mostly code, Dalvik and
 graphics memory; the queue and UI isolate playhead updates so the shell does
 not re-render four times a second.
 
+no post-change memory measurement has been recorded yet. rerun the benchmark
+on the same device and build type before comparing numbers.
+
 ## cache and app data
 
 `adb shell run-as com.sonarium.app.debug du`:

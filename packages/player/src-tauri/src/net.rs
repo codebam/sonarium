@@ -170,11 +170,84 @@ fn filter_resolved_addresses(
     Ok(addrs)
 }
 
-struct FilteredDnsResolver;
+// Cellular networks pay a full radio wake-up per lookup, and getaddrinfo can
+// stall for seconds on a flaky mobile link. Cache only the already-filtered
+// public answers for a short TTL so connection reuse and retries stay fast
+// without weakening the DNS-rebinding check.
+const DNS_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+const DNS_CACHE_MAX_ENTRIES: usize = 64;
+
+#[derive(Clone)]
+struct DnsCacheEntry {
+    addresses: Vec<std::net::SocketAddr>,
+    expires_at: std::time::Instant,
+}
+
+fn dns_cache_key(host: &str) -> String {
+    host.trim().trim_end_matches('.').to_ascii_lowercase()
+}
+
+fn dns_cache_get(
+    cache: &mut std::collections::HashMap<String, DnsCacheEntry>,
+    key: &str,
+    now: std::time::Instant,
+) -> Option<Vec<std::net::SocketAddr>> {
+    let entry = cache.get(key)?;
+    if entry.expires_at <= now {
+        cache.remove(key);
+        return None;
+    }
+    Some(entry.addresses.clone())
+}
+
+fn dns_cache_put(
+    cache: &mut std::collections::HashMap<String, DnsCacheEntry>,
+    key: String,
+    addresses: Vec<std::net::SocketAddr>,
+    now: std::time::Instant,
+) {
+    if cache.len() >= DNS_CACHE_MAX_ENTRIES && !cache.contains_key(&key) {
+        if let Some(oldest) = cache
+            .iter()
+            .min_by_key(|(_, entry)| entry.expires_at)
+            .map(|(key, _)| key.clone())
+        {
+            cache.remove(&oldest);
+        }
+    }
+    cache.insert(
+        key,
+        DnsCacheEntry {
+            addresses,
+            expires_at: now + DNS_CACHE_TTL,
+        },
+    );
+}
+
+struct FilteredDnsResolver {
+    cache: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, DnsCacheEntry>>>,
+}
+
+impl FilteredDnsResolver {
+    fn new() -> Self {
+        Self {
+            cache: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
+        }
+    }
+}
 
 impl reqwest::dns::Resolve for FilteredDnsResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let host = name.as_str().to_string();
+        let key = dns_cache_key(&host);
+        let cache = self.cache.clone();
+        if let Ok(mut guard) = cache.lock() {
+            if let Some(addresses) = dns_cache_get(&mut guard, &key, std::time::Instant::now()) {
+                return Box::pin(async move {
+                    Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+                });
+            }
+        }
         Box::pin(async move {
             let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), 0))
                 .await
@@ -188,6 +261,9 @@ impl reqwest::dns::Resolve for FilteredDnsResolver {
                     ))
                 },
             )?;
+            if let Ok(mut guard) = cache.lock() {
+                dns_cache_put(&mut guard, key, filtered.clone(), std::time::Instant::now());
+            }
             Ok(Box::new(filtered.into_iter()) as reqwest::dns::Addrs)
         })
     }
@@ -240,7 +316,17 @@ pub fn http_client_builder() -> reqwest::ClientBuilder {
         .clone();
     reqwest::Client::builder()
         .tls_backend_preconfigured(tls)
-        .dns_resolver(FilteredDnsResolver)
+        .dns_resolver(FilteredDnsResolver::new())
+        .tcp_nodelay(true)
+        // Carrier NAT drops idle sockets quickly; keepalive and a longer idle
+        // pool keep the TLS session warm across tracks and searches.
+        .tcp_keepalive(Some(std::time::Duration::from_secs(30)))
+        .pool_idle_timeout(std::time::Duration::from_secs(90))
+        .pool_max_idle_per_host(8)
+        .http2_adaptive_window(true)
+        .http2_keep_alive_interval(std::time::Duration::from_secs(30))
+        .http2_keep_alive_timeout(std::time::Duration::from_secs(10))
+        .http2_keep_alive_while_idle(true)
         .redirect(reqwest::redirect::Policy::custom(
             |attempt| match validate_redirect_chain(attempt.previous(), attempt.url()) {
                 Ok(()) => attempt.follow(),
@@ -522,6 +608,32 @@ mod tests {
             .await
             .expect_err("adblock redirect must be rejected");
         assert!(error.contains("built-in adblocker"), "{error}");
+    }
+
+    #[test]
+    fn caches_filtered_dns_answers_for_a_short_ttl() {
+        use std::time::{Duration, Instant};
+
+        let mut cache = std::collections::HashMap::new();
+        let now = Instant::now();
+        let public = vec![addr("8.8.8.8", 0)];
+        let key = dns_cache_key("Example.COM.");
+        assert_eq!(key, "example.com");
+
+        dns_cache_put(&mut cache, key.clone(), public.clone(), now);
+        assert_eq!(
+            dns_cache_get(&mut cache, &key, now + Duration::from_secs(10)),
+            Some(public.clone())
+        );
+        assert_eq!(
+            dns_cache_get(
+                &mut cache,
+                &key,
+                now + DNS_CACHE_TTL + Duration::from_secs(1)
+            ),
+            None
+        );
+        assert!(cache.is_empty());
     }
 
     #[test]

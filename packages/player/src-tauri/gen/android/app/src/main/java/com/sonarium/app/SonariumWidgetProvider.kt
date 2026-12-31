@@ -43,12 +43,17 @@ class SonariumWidgetProvider : AppWidgetProvider() {
       lastTitle = title.ifBlank { "Sonarium" }
       lastArtist = artist.ifBlank { "Sonarium" }
       lastIsPlaying = isPlaying
-      lastArt = art
 
       val mgr = AppWidgetManager.getInstance(context)
       val component = ComponentName(context, SonariumWidgetProvider::class.java)
       val ids = mgr.getAppWidgetIds(component)
-      if (ids.isEmpty()) return
+      if (ids.isEmpty()) {
+        // No widget is placed: never pin the decoded cover bitmap in a static
+        // field for the rest of the process lifetime.
+        lastArt = null
+        return
+      }
+      lastArt = art
 
       val views = buildViews(context, lastTitle, lastArtist, lastIsPlaying, lastArt)
       for (id in ids) {

@@ -36,6 +36,77 @@ const ALL_CATEGORIES: SearchCategory[] = [
   'playlists',
 ];
 
+// Search results are re-requested on route remounts and focus changes with
+// React Query's default staleTime. A short per-provider cache plus in-flight
+// coalescing keeps mobile data use down without serving stale results for long.
+const SEARCH_CACHE_TTL_MS = 60_000;
+const SEARCH_CACHE_MAX_ENTRIES = 32;
+type SearchCacheEntry = { results: SearchResults; expiresAt: number };
+const searchCache = new WeakMap<
+  MetadataProvider,
+  Map<string, SearchCacheEntry>
+>();
+const pendingSearches = new WeakMap<
+  MetadataProvider,
+  Map<string, Promise<SearchResults>>
+>();
+
+const metadataSearchKey = (params: SearchParams): string =>
+  [
+    params.query,
+    (params.types ?? []).join(','),
+    params.limit === undefined ? '' : String(params.limit),
+  ].join('|');
+
+const runMetadataSearch = (
+  provider: MetadataProvider,
+  params: SearchParams,
+): Promise<SearchResults> => {
+  let pending = pendingSearches.get(provider);
+  if (!pending) {
+    pending = new Map();
+    pendingSearches.set(provider, pending);
+  }
+  const key = metadataSearchKey(params);
+  const existing = pending.get(key);
+  if (existing) {
+    return existing;
+  }
+
+  const request = (async () => {
+    const results = normalizeSearchResults(
+      await executeMetadataSearch(provider, params),
+      provider.id,
+    );
+    let cache = searchCache.get(provider);
+    if (!cache) {
+      cache = new Map();
+      searchCache.set(provider, cache);
+    }
+    cache.set(key, {
+      results,
+      expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+    });
+    if (cache.size > SEARCH_CACHE_MAX_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) {
+        cache.delete(oldest);
+      }
+    }
+    return results;
+  })();
+
+  pending.set(key, request);
+  const clear = () => {
+    const active = pendingSearches.get(provider);
+    if (active?.get(key) === request) {
+      active.delete(key);
+    }
+  };
+  void request.then(clear, clear);
+  return request;
+};
+
 const onlyCategories = (values: string[] | undefined): SearchCategory[] => {
   if (!values) {
     return [];
@@ -153,10 +224,16 @@ export const createMetadataHost = (): MetadataHost => {
       if (!provider) {
         throw new Error('No metadata provider available');
       }
-      return normalizeSearchResults(
-        await executeMetadataSearch(provider, params),
-        provider.id,
-      );
+      const key = metadataSearchKey(params);
+      const cache = searchCache.get(provider);
+      const cached = cache?.get(key);
+      if (cached) {
+        if (cached.expiresAt > Date.now()) {
+          return cached.results;
+        }
+        cache?.delete(key);
+      }
+      return runMetadataSearch(provider, params);
     },
 
     fetchArtistBio: withArtistCapability<ArtistBio>(

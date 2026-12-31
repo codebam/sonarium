@@ -43,7 +43,7 @@ class YoutubePlaylistArgs {
 class SonariumYoutubePlugin(private val activity: Activity) : Plugin(activity) {
   private val executor =
     Executors.newFixedThreadPool(
-      2,
+      4,
       ThreadFactory { runnable ->
         Thread(runnable, "sonarium-youtube").apply { isDaemon = true }
       }

@@ -168,6 +168,26 @@ describe('metadataHost', () => {
       expect(res).toEqual({});
     });
 
+    it('coalesces concurrent identical searches and reuses the short cache', async () => {
+      const search = vi.fn().mockResolvedValue({ tracks: [trackResult] });
+      const provider = new MetadataProviderBuilder()
+        .withId('test-provider')
+        .withSearchCapabilities(['unified'])
+        .withSearch(search)
+        .build();
+      providersHost.register(provider);
+
+      const [first, second] = await Promise.all([
+        metadataHost.search({ query: 'nirvana' }),
+        metadataHost.search({ query: 'nirvana' }),
+      ]);
+      expect(second).toEqual(first);
+      expect(search).toHaveBeenCalledTimes(1);
+
+      await metadataHost.search({ query: 'nirvana' });
+      expect(search).toHaveBeenCalledTimes(1);
+    });
+
     it('throws if no provider available', async () => {
       await expect(metadataHost.search({ query: 'foo' })).rejects.toThrow(
         'No metadata provider available',

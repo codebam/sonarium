@@ -3,6 +3,10 @@ use crate::history::HistoryDb;
 
 impl HistoryDb {
     pub async fn entries(&self, limit: i64, offset: i64) -> Result<Vec<HistoryEntry>, String> {
+        // Bound a single page so a bad caller cannot pull the whole history
+        // table into one Rust/JSON allocation.
+        let limit = limit.clamp(1, 500);
+        let offset = offset.max(0);
         let pool = self.pool().await;
         sqlx::query_as::<_, HistoryEntryRow>(
             "SELECT e.play_id, e.provider, e.provider_id, \
@@ -198,6 +202,20 @@ mod tests {
                 (Some(PlayEndReason::Skipped), Some(3000)),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn entries_clamps_page_bounds() {
+        let db = HistoryDb::new(fixtures::pool().await);
+        fixtures::seed_finished_play(&db, "play-1", "First", 1000).await;
+        fixtures::seed_finished_play(&db, "play-2", "Second", 5000).await;
+        fixtures::seed_finished_play(&db, "play-3", "Third", 9000).await;
+
+        let all = db.entries(9999, -10).await.unwrap();
+        assert_eq!(play_ids(&all), ["play-3", "play-2", "play-1"]);
+
+        let minimum = db.entries(0, 0).await.unwrap();
+        assert_eq!(play_ids(&minimum), ["play-3"]);
     }
 
     #[tokio::test]

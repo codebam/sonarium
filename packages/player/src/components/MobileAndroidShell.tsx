@@ -717,9 +717,11 @@ export const MobileAndroidShell: FC = () => {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       try {
-        const blobUrl = URL.createObjectURL(file);
         // Fall back to the session-only blob if copying into app storage fails.
-        const stableUrl = (await persistLocalFile(file)) ?? blobUrl;
+        // Only create the blob URL on that path: a successful copy used to pin
+        // the whole audio file in WebView blob storage until process death.
+        const stableUrl =
+          (await persistLocalFile(file)) ?? URL.createObjectURL(file);
         const baseName = file.name.replace(/\.[^.]+$/, '');
         let title = baseName;
         let artist = 'Local Audio';

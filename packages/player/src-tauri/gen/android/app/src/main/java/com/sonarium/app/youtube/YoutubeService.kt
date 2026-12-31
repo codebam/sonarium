@@ -39,8 +39,10 @@ object YoutubeService {
 
   private const val SEARCH_TTL_MS = 5 * 60 * 1000L
   private const val STREAM_TTL_MS = 60 * 1000L
+  private const val PLAYLIST_TTL_MS = 5 * 60 * 1000L
   private const val SEARCH_CACHE_SIZE = 32
   private const val STREAM_CACHE_SIZE = 64
+  private const val PLAYLIST_CACHE_SIZE = 16
 
   private val uploadDateFormatter =
     DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC)
@@ -53,10 +55,13 @@ object YoutubeService {
     LruCache<String, TimedEntry<List<Map<String, Any?>>>>(SEARCH_CACHE_SIZE)
   private val streamCache =
     LruCache<String, TimedEntry<Map<String, Any?>>>(STREAM_CACHE_SIZE)
+  private val playlistCache =
+    LruCache<String, TimedEntry<Map<String, Any?>>>(PLAYLIST_CACHE_SIZE)
 
   fun clearCaches() {
     searchCache.evictAll()
     streamCache.evictAll()
+    playlistCache.evictAll()
   }
 
   @Volatile private var initialized = false
@@ -210,6 +215,13 @@ object YoutubeService {
 
     val target = url.trim().takeIf { it.isNotBlank() }
       ?: throw IllegalArgumentException("Playlist url must be provided")
+    val cacheKey = playlistIdFromUrl(target)?.let { "id:$it" } ?: "url:$target"
+
+    playlistCache.readFresh(cacheKey)?.let { cached ->
+      Log.i(TAG, "Playlist cache hit for $cacheKey")
+      return cached
+    }
+
     Log.i(TAG, "Resolving playlist")
 
     val extractor =
@@ -246,11 +258,14 @@ object YoutubeService {
 
     Log.i(TAG, "Resolved playlist ($id) with ${entries.size} entries")
 
-    return mapOf(
-      "id" to id,
-      "title" to title,
-      "entries" to entries,
-    )
+    val info: Map<String, Any?> =
+      mapOf(
+        "id" to id,
+        "title" to title,
+        "entries" to entries,
+      )
+    playlistCache.put(cacheKey, TimedEntry(info, now() + PLAYLIST_TTL_MS))
+    return info
   }
 
   private fun selectBestAudio(streams: List<AudioStream>): AudioStream? {

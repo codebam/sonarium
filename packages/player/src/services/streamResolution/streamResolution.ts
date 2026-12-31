@@ -210,6 +210,7 @@ export class StreamResolution {
           },
           { autoPlay: options.autoPlay },
         );
+        void prefetchUpcomingStreams(2);
         return;
       } catch {
         if (signal.aborted) {
@@ -248,6 +249,7 @@ export class StreamResolution {
         },
         { autoPlay: options.autoPlay },
       );
+      void prefetchUpcomingStreams(2);
       return;
     }
 
@@ -292,6 +294,7 @@ export class StreamResolution {
         },
         { autoPlay: options.autoPlay },
       );
+      void prefetchUpcomingStreams(2);
       return;
     }
 

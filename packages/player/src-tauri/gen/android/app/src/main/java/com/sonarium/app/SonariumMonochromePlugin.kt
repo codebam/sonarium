@@ -61,9 +61,11 @@ class SonariumMonochromePlugin(private val activity: Activity) : Plugin(activity
 
   // Search and reporting never show the challenge dialog. Keep them off the
   // stream executor so an active Cloudflare check does not queue candidate
-  // lookups behind the user and race the provider failover timeout.
+  // lookups behind the user and race the provider failover timeout. Use a
+  // small pool so a slow playback report cannot block a search request.
   private val queryExecutor =
-    Executors.newSingleThreadExecutor(
+    Executors.newFixedThreadPool(
+      2,
       ThreadFactory { runnable ->
         Thread(runnable, "sonarium-monochrome-query").apply { isDaemon = true }
       }

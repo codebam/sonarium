@@ -126,6 +126,27 @@ recorded debug numbers are:
 
 do not treat debug numbers as release benchmarks.
 
+## memory trim path
+
+these are code-level bounds in place, not device measurements yet:
+
+- Android drops rebuildable in-memory caches at
+  `TRIM_MEMORY_RUNNING_LOW` and above (React Query cache, lyrics and
+  translation, provider, candidate/stream and plugin compile caches). Small
+  caches drop on every trim callback.
+- React Query frees inactive queries after 2 minutes instead of 5.
+- the widget provider drops the decoded cover bitmap when no widget is
+  placed; `MainActivity` releases its service listeners, JS bridge and WebView
+  reference on destroy; `SonariumApplication` trims provider/widget/app caches
+  when only the media service keeps the process alive.
+- the history SQLite pool is capped at 4 connections with a 2 MiB page cache
+  per connection, and history pages are clamped to 500 rows.
+- importing local audio no longer creates a blob URL for a file that was
+  already copied into app storage.
+
+measure idle/total PSS before and after on the same release APK with
+`scripts/perf-benchmark.py`; debug numbers stay labelled debug.
+
 ## release APK size and trimming checks
 
 `scripts/check-apk.mjs` is a pure Node checker for a universal release APK:

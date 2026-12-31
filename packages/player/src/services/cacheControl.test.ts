@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { initCacheControl, trimInMemoryCaches } from './cacheControl';
+import {
+  initCacheControl,
+  registerPressureCacheHandler,
+  trimInMemoryCaches,
+} from './cacheControl';
 
 const clears = vi.hoisted(() => ({
   lyrics: vi.fn(),
@@ -10,6 +14,7 @@ const clears = vi.hoisted(() => ({
   monochrome: vi.fn(),
   pluginCompiler: vi.fn(),
   dkma: vi.fn(),
+  lyricsTranslation: vi.fn(),
 }));
 
 vi.mock('./mobileLyrics', () => ({ clearMobileLyricsCache: clears.lyrics }));
@@ -29,6 +34,9 @@ vi.mock('./plugins/pluginCompiler', () => ({
 vi.mock('./dontKillMyApp', () => ({
   clearDontKillMyAppMemoryCache: clears.dkma,
 }));
+vi.mock('./lyricsTranslation', () => ({
+  clearLyricsTranslationCache: clears.lyricsTranslation,
+}));
 
 describe('cacheControl', () => {
   afterEach(() => {
@@ -46,6 +54,7 @@ describe('cacheControl', () => {
     expect(clears.monochrome).toHaveBeenCalledTimes(1);
     expect(clears.pluginCompiler).toHaveBeenCalledTimes(1);
     expect(clears.dkma).toHaveBeenCalledTimes(1);
+    expect(clears.lyricsTranslation).toHaveBeenCalledTimes(1);
   });
 
   it('installs the Android onTrimMemory bridge handler', () => {
@@ -57,5 +66,24 @@ describe('cacheControl', () => {
     expect(clears.lyrics).toHaveBeenCalledTimes(1);
     expect(clears.provider).toHaveBeenCalledTimes(1);
     expect(clears.streaming).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears registered heavy caches only at low-memory levels and clear-cache', () => {
+    const heavy = vi.fn();
+    const unregister = registerPressureCacheHandler(heavy);
+    initCacheControl();
+
+    window.__SONARIUM_TRIM_MEMORY__?.(5);
+    expect(heavy).not.toHaveBeenCalled();
+
+    window.__SONARIUM_TRIM_MEMORY__?.(10);
+    expect(heavy).toHaveBeenCalledTimes(1);
+
+    trimInMemoryCaches('clear-cache');
+    expect(heavy).toHaveBeenCalledTimes(2);
+
+    unregister();
+    window.__SONARIUM_TRIM_MEMORY__?.(60);
+    expect(heavy).toHaveBeenCalledTimes(2);
   });
 });

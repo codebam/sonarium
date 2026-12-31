@@ -1,5 +1,11 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { FC, ReactNode, useEffect, useState } from 'react';
+import {
+  FC,
+  ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { applyArtworkUrlFilter, cn } from '../../utils';
 
@@ -26,26 +32,48 @@ const readPerformanceOrPowerSave = () =>
   (document.documentElement.dataset.performance === 'true' ||
     document.documentElement.getAttribute('data-power-save') === 'true');
 
-const usePerformanceOrPowerSave = (): boolean => {
-  const [enabled, setEnabled] = useState(readPerformanceOrPowerSave);
+// One shared attribute observer for every visible image instead of one
+// MutationObserver and state hook per ImageReveal (grids mount dozens at once).
+const perfListeners = new Set<() => void>();
+let perfObserver: MutationObserver | null = null;
+let perfOrPowerSave = false;
 
-  useEffect(() => {
-    if (typeof document === 'undefined') {
-      return;
-    }
-    const root = document.documentElement;
-    const sync = () => setEnabled(readPerformanceOrPowerSave());
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, {
+const syncPerformanceOrPowerSave = () => {
+  const next = readPerformanceOrPowerSave();
+  if (next === perfOrPowerSave) {
+    return;
+  }
+  perfOrPowerSave = next;
+  perfListeners.forEach((listener) => listener());
+};
+
+const subscribePerformanceOrPowerSave = (listener: () => void) => {
+  perfListeners.add(listener);
+  if (!perfObserver && typeof document !== 'undefined') {
+    perfOrPowerSave = readPerformanceOrPowerSave();
+    perfObserver = new MutationObserver(syncPerformanceOrPowerSave);
+    perfObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-performance', 'data-power-save'],
     });
-    return () => observer.disconnect();
-  }, []);
-
-  return enabled;
+  }
+  return () => {
+    perfListeners.delete(listener);
+    if (perfListeners.size === 0 && perfObserver) {
+      perfObserver.disconnect();
+      perfObserver = null;
+    }
+  };
 };
+
+const getPerformanceOrPowerSave = (): boolean => perfOrPowerSave;
+
+const usePerformanceOrPowerSave = (): boolean =>
+  useSyncExternalStore(
+    subscribePerformanceOrPowerSave,
+    getPerformanceOrPowerSave,
+    getPerformanceOrPowerSave,
+  );
 
 export const ImageReveal: FC<ImageRevealProps> = ({
   src,

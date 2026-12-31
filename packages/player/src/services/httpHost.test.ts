@@ -47,4 +47,25 @@ describe('httpHost', () => {
 
     expect(invoke).toHaveBeenCalledTimes(1);
   });
+
+  it('coalesces concurrent identical metadata GET requests', async () => {
+    let resolveInvoke: ((value: unknown) => void) | undefined;
+    invoke.mockImplementation(
+      () =>
+        new Promise<unknown>((resolve) => {
+          resolveInvoke = resolve;
+        }),
+    );
+
+    const url = 'https://apiv2.monochrome.st/default/search?q=b';
+    const first = httpHost.fetch(url);
+    const second = httpHost.fetch(url);
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    resolveInvoke?.({ status: 200, headers: {}, body: '{}' });
+    const [firstResponse, secondResponse] = await Promise.all([first, second]);
+
+    expect(secondResponse).toEqual(firstResponse);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
 });

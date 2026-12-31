@@ -37,6 +37,9 @@ class SonariumYoutubeDownloader private constructor(@Suppress("UNUSED_PARAMETER"
       .writeTimeout(30, TimeUnit.SECONDS)
       .followRedirects(true)
       .followSslRedirects(true)
+      // Keep the HTTP/2 connection warm through carrier NAT idle timeouts so
+      // the next extractor call reuses TLS instead of reconnecting.
+      .pingInterval(30, TimeUnit.SECONDS)
       .build()
 
   override fun execute(request: Request): Response {

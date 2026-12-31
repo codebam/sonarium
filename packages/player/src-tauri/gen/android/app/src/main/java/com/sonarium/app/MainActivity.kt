@@ -45,6 +45,25 @@ class MainActivity : TauriActivity() {
   private var shakeThresholdG = 2.6f
   private var lastShakeAtMs = 0L
 
+  // Kept as fields so onDestroy can clear the service listeners only when
+  // they still belong to this activity; a newer activity may own them.
+  private val mediaActionListener: (String, Long) -> Unit = { action, positionMs ->
+    runOnUiThread {
+      appWebView?.evaluateJavascript(
+        "window.__NUCLEAR_MEDIA_ACTION__ && window.__NUCLEAR_MEDIA_ACTION__('$action', $positionMs)",
+        null,
+      )
+    }
+  }
+  private val mediaEventListener: (String) -> Unit = { json ->
+    runOnUiThread {
+      appWebView?.evaluateJavascript(
+        "window.__NUCLEAR_NATIVE_PLAYBACK__ && window.__NUCLEAR_NATIVE_PLAYBACK__($json)",
+        null,
+      )
+    }
+  }
+
   private val storageLowReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
       if (intent.action == Intent.ACTION_DEVICE_STORAGE_LOW) {
@@ -249,22 +268,8 @@ class MainActivity : TauriActivity() {
       "SonariumAndroid",
     )
     SonariumCacheManager.trimIfNeeded(applicationContext, webView, "startup")
-    SonariumMediaService.actionListener = { action, positionMs ->
-      runOnUiThread {
-        appWebView?.evaluateJavascript(
-          "window.__NUCLEAR_MEDIA_ACTION__ && window.__NUCLEAR_MEDIA_ACTION__('$action', $positionMs)",
-          null,
-        )
-      }
-    }
-    SonariumMediaService.eventListener = { json ->
-      runOnUiThread {
-        appWebView?.evaluateJavascript(
-          "window.__NUCLEAR_NATIVE_PLAYBACK__ && window.__NUCLEAR_NATIVE_PLAYBACK__($json)",
-          null,
-        )
-      }
-    }
+    SonariumMediaService.actionListener = mediaActionListener
+    SonariumMediaService.eventListener = mediaEventListener
   }
 
   private fun applyLightSystemBars(light: Boolean) {
@@ -389,9 +394,21 @@ class MainActivity : TauriActivity() {
       sensorManager?.unregisterListener(shakeListener)
       shakeEnabled = false
     }
-    if (wasCurrent) {
+    if (SonariumMediaService.actionListener === mediaActionListener) {
       SonariumMediaService.actionListener = null
+    }
+    if (SonariumMediaService.eventListener === mediaEventListener) {
       SonariumMediaService.eventListener = null
+    }
+    val webView = appWebView
+    appWebView = null
+    sensorManager = null
+    if (webView != null) {
+      try {
+        webView.removeJavascriptInterface("SonariumAndroid")
+      } catch (_: Throwable) {
+        // WebView may already be tearing down.
+      }
     }
     // Only stop audio when the user actually leaves (task swiped away). If
     // Android reclaims the activity in the background, keep the foreground

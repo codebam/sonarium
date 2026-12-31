@@ -21,9 +21,13 @@ const providerCache = new Map<
   string,
   { expiresAt: number; response: HttpResponseData }
 >();
+// Concurrent identical metadata lookups (e.g. two dashboard widgets or a
+// remount while a request is in flight) share one native request.
+const pendingProviderRequests = new Map<string, Promise<HttpResponseData>>();
 
 export const clearProviderCache = (): void => {
   providerCache.clear();
+  pendingProviderRequests.clear();
 };
 
 const rewriteLegacyProviderUrl = (url: string): string => {
@@ -56,6 +60,10 @@ export const httpHost: HttpHost = {
       if (cached) {
         providerCache.delete(requestUrl);
       }
+      const pending = pendingProviderRequests.get(requestUrl);
+      if (pending) {
+        return pending;
+      }
     }
 
     // Enforce strict offline in JS as well as the native flag, so a failed or
@@ -67,7 +75,7 @@ export const httpHost: HttpHost = {
 
     Logger.http.debug(`${method} ${requestUrl}`);
 
-    const response = await invoke<HttpResponseData>('http_fetch', {
+    const request = invoke<HttpResponseData>('http_fetch', {
       request: {
         url: requestUrl,
         method,
@@ -75,6 +83,17 @@ export const httpHost: HttpHost = {
         body: init?.body,
       },
     });
+    if (cacheable) {
+      pendingProviderRequests.set(requestUrl, request);
+      const clear = () => {
+        if (pendingProviderRequests.get(requestUrl) === request) {
+          pendingProviderRequests.delete(requestUrl);
+        }
+      };
+      void request.then(clear, clear);
+    }
+
+    const response = await request;
 
     Logger.http.debug(`${method} ${requestUrl} -> ${response.status}`);
 

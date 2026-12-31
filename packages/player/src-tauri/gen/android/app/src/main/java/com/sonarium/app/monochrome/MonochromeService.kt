@@ -74,6 +74,7 @@ object MonochromeService {
       .readTimeout(20, TimeUnit.SECONDS)
       .writeTimeout(20, TimeUnit.SECONDS)
       .callTimeout(35, TimeUnit.SECONDS)
+      .pingInterval(30, TimeUnit.SECONDS)
       .build()
 
   private val jsonMediaType = "application/json".toMediaType()

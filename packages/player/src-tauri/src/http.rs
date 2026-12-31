@@ -272,7 +272,7 @@ fn shared_http_client() -> Result<&'static Client, String> {
             crate::net::http_client_builder()
                 .connect_timeout(Duration::from_secs(15))
                 .timeout(Duration::from_secs(45))
-                .pool_idle_timeout(Duration::from_secs(30))
+                .pool_idle_timeout(Duration::from_secs(90))
                 .build()
                 .map_err(|e| format!("Failed to create HTTP client: {}", e))
         })

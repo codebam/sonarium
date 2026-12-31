@@ -10,7 +10,7 @@ use reqwest::Client;
 use serde::Deserialize;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 const PORT_START: u16 = 9100;
@@ -192,7 +192,10 @@ fn validate_stream_target(target_url: &reqwest::Url) -> Result<(), String> {
     crate::net::validate_http_url(target_url, false)
 }
 
-const UPSTREAM_CHUNK_BYTES: u64 = 256 * 1024;
+// 1 MiB keeps chunked mode within the googlevideo rqh range limit while
+// cutting the number of round trips on high-latency mobile links by 4x.
+const UPSTREAM_CHUNK_BYTES: u64 = 1024 * 1024;
+const UPSTREAM_CHUNK_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ClientRange {
@@ -285,6 +288,7 @@ async fn fetch_upstream_chunk(
         .get(url)
         .header(header::USER_AGENT, user_agent)
         .header(header::RANGE, format!("bytes={start}-{end}"))
+        .timeout(UPSTREAM_CHUNK_TIMEOUT)
         .send()
         .await
         .map_err(|error| error.without_url().to_string())?;
@@ -324,6 +328,7 @@ async fn chunked_range_response(
         .get(url)
         .header(header::USER_AGENT, user_agent)
         .header(header::RANGE, format!("bytes={start}-{first_end}"))
+        .timeout(UPSTREAM_CHUNK_TIMEOUT)
         .send()
         .await
         .ok()?;
@@ -385,42 +390,73 @@ async fn chunked_range_response(
     let tail_end = requested_end;
     let content_length = wanted_len;
 
-    let first_stream = futures::stream::once(async move {
-        Ok::<Bytes, std::io::Error>(first_bytes)
-    });
+    let first_stream =
+        futures::stream::once(async move { Ok::<Bytes, std::io::Error>(first_bytes) });
+    // Pipeline one chunk ahead: fetch chunk N+1 while chunk N is being
+    // written to the local player so high-RTT mobile links are not stalled
+    // waiting for the next range request between chunks.
+    let (chunk_tx, chunk_rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(1);
     let tail_client = client.clone();
     let tail_url = url.to_string();
-    let tail = futures::stream::unfold(
-        (next_start, tail_end),
-        move |(position, end)| {
-            let client = tail_client.clone();
-            let url = tail_url.clone();
-            async move {
-                if position > end {
-                    return None;
-                }
-                let chunk_end =
-                    position.saturating_add(UPSTREAM_CHUNK_BYTES - 1).min(end);
-                match fetch_upstream_chunk(&client, &url, user_agent, position, chunk_end).await {
-                    Ok((bytes, _)) if bytes.is_empty() => None,
-                    Ok((bytes, _)) => {
-                        let next = position + bytes.len() as u64;
-                        Some((Ok::<Bytes, std::io::Error>(bytes), (next, end)))
-                    }
+    tokio::spawn(async move {
+        let mut position = next_start;
+        let mut pending: Option<Bytes> = None;
+        while position <= tail_end {
+            let bytes = if let Some(bytes) = pending.take() {
+                bytes
+            } else {
+                let chunk_end = position
+                    .saturating_add(UPSTREAM_CHUNK_BYTES - 1)
+                    .min(tail_end);
+                match fetch_upstream_chunk(&tail_client, &tail_url, user_agent, position, chunk_end)
+                    .await
+                {
+                    Ok((bytes, _)) => bytes,
                     Err(message) => {
                         log::warn!("[StreamServer] Chunked stream interrupted: {message}");
-                        Some((
-                            Err(std::io::Error::new(
-                                std::io::ErrorKind::Other,
-                                message,
-                            )),
-                            (end.saturating_add(1), end),
-                        ))
+                        let _ = chunk_tx
+                            .send(Err(std::io::Error::new(std::io::ErrorKind::Other, message)))
+                            .await;
+                        break;
                     }
                 }
+            };
+            if bytes.is_empty() {
+                break;
             }
-        },
-    );
+            let next_position = position.saturating_add(bytes.len() as u64);
+            if next_position > tail_end {
+                let _ = chunk_tx.send(Ok(bytes)).await;
+                break;
+            }
+            let next_end = next_position
+                .saturating_add(UPSTREAM_CHUNK_BYTES - 1)
+                .min(tail_end);
+            let next_fetch =
+                fetch_upstream_chunk(&tail_client, &tail_url, user_agent, next_position, next_end);
+            let (send_result, next_result) = tokio::join!(chunk_tx.send(Ok(bytes)), next_fetch);
+            if send_result.is_err() {
+                break;
+            }
+            match next_result {
+                Ok((next_bytes, _)) if !next_bytes.is_empty() => {
+                    pending = Some(next_bytes);
+                    position = next_position;
+                }
+                Ok(_) => break,
+                Err(message) => {
+                    log::warn!("[StreamServer] Chunked stream interrupted: {message}");
+                    let _ = chunk_tx
+                        .send(Err(std::io::Error::new(std::io::ErrorKind::Other, message)))
+                        .await;
+                    break;
+                }
+            }
+        }
+    });
+    let tail = futures::stream::unfold(chunk_rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    });
 
     let body = Body::from_stream(first_stream.chain(tail));
     let has_range = requested.is_some();
@@ -875,7 +911,7 @@ pub fn init_stream_server(app_handle: AppHandle) {
         crate::net::http_client_builder()
             .user_agent(USER_AGENT)
             .read_timeout(Duration::from_secs(300))
-            .connect_timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(15))
             .build()
             .expect("Failed to create HTTP client for stream server"),
     );
