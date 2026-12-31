@@ -1,6 +1,6 @@
 # release 1.0.9 checklist
 
-**status: released on GitHub and GitCafe as `v1.0.9` on 2026-12-31
+**status: released on GitHub and GitCafe as `v1.0.9` on 2026-12-31; re-released the same day with the Discord RPC frame fix and placeholder tokens per maintainer instruction
 (17:06:42 UTC GitHub).** Annotated tag `v1.0.9` object
 `495a43b8c7a3baff0bbcaf4724988486baa4c2be` (tag object)
 on tag commit `495a43b8c7a3baff0bbcaf4724988486baa4c2be`; dev and master
@@ -53,3 +53,10 @@ merged at `bfdb09a80` after the tag. Previous release assets were not modified.
 - [x] published assets verified and `scripts/apk-budget.json` appended.
 - [x] website `sonarium-site` refreshed to 1.0.9.
 - [x] post-release checklist and budget bookkeeping committed to `dev` and `master`.
+
+## re-release 1.0.9
+
+- [x] Discord RPC host no longer waits for a nonexistent SET_ACTIVITY acknowledgement.
+- [x] S26 with official Discord 359.24: get_status available/installed and set_activity ok/connected.
+- [x] placeholder background/icon separated into theme tokens.
+- [ ] new tag workflow, published asset verification, budget and website refresh.

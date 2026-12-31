@@ -5,7 +5,7 @@
     "type": "fix",
     "tags": [
       {
-        "label": "1.0.10",
+        "label": "1.0.9",
         "color": "blue"
       },
       {
@@ -20,7 +20,7 @@
     "type": "improvement",
     "tags": [
       {
-        "label": "1.0.10",
+        "label": "1.0.9",
         "color": "blue"
       },
       {
@@ -166,7 +166,7 @@
   },
   {
     "date": "2026-12-31",
-    "description": "Discord Rich Presence permission registration and native bridge fixes: acknowledgement waiting, update rate limiting, application id validation, millisecond timestamps, error/status parsing and clean clear/unbind.",
+    "description": "Discord Rich Presence permission registration and native bridge fixes: local Binder frame delivery without waiting for an acknowledgement, update rate limiting, application id validation, millisecond timestamps, error/status parsing and clean clear/unbind.",
     "type": "fix",
     "tags": [
       {

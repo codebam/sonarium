@@ -2,15 +2,6 @@
 
 all notable changes to sonarium. format follows keep a changelog.
 
-## [1.0.10] - 2026-12-31
-
-Discord Rich Presence hotfix and separate missing-artwork placeholder colors.
-
-### fixes
-
-- Discord Rich Presence now shows in the official Discord Android client: the local Binder RPC service does not acknowledge SET_ACTIVITY frames, so the host now treats a successful frame transaction as delivered instead of waiting 15 seconds for an acknowledgement that never arrives. Status, reconnect, rate limiting and ERROR handling remain intact; Sonarium Mobile RPC 0.2.1 is available with matching status/retry fixes.
-- missing-artwork placeholder tiles now use separate `--artwork-placeholder-bg` and `--artwork-placeholder-icon` theme tokens, so themes can style the tile background and the music-note icon independently across now playing, mini player, player bar, offline list and history rows.
-
 ## [1.0.9] - 2026-12-31
 
 android audio and focus reliability, Discord RPC fixes, Monochrome fallback fixes, plugin isolation hardening and startup performance.
@@ -28,7 +19,8 @@ android audio and focus reliability, Discord RPC fixes, Monochrome fallback fixe
 ### playback and focus
 
 - Monochrome no longer silently switches to YouTube on a Cloudflare challenge, a slow search, a lookup timeout or a cancelled playback check; native challenge search queries are separated from the stream executor so lookups are not queued behind the challenge, and challenge timeouts cover the load retry and interactive budget.
-- Discord Rich Presence host is registered in the Tauri permission manifest and capability, so `api.DiscordPresence` actually works in builds. Native status/error parsing is fixed, application ids are validated as unsigned snowflakes, timestamps convert to milliseconds, SET_ACTIVITY waits for Discord acknowledgement, updates are rate-limited, clear disconnects cleanly, and status fields pass through the SDK.
+- Discord Rich Presence host is registered in the Tauri permission manifest and capability, so `api.DiscordPresence` actually works in builds. Native status/error parsing is fixed, application ids are validated as unsigned snowflakes, timestamps convert to milliseconds, SET_ACTIVITY treats a successful local Binder transaction as delivered instead of waiting for a nonexistent acknowledgement, updates are rate-limited, clear disconnects cleanly, and status fields pass through the SDK.
+- missing-artwork placeholder tiles now use separate `--artwork-placeholder-bg` and `--artwork-placeholder-icon` theme tokens, so themes can style the tile background and the music-note icon independently across now playing, mini player, player bar, offline list and history rows.
 - focus handling: modal sheets only trap the topmost dialog, nested sheets close one at a time, Android back blurs a focused text field before closing or navigating, search autofocus respects open dialogs and other text fields, and mobile queue rows are keyboard/D-pad reachable.
 - Android Auto and car support: SonariumMediaService now exposes a MediaLibraryService session with browse/search/playback controls over the queue, automotive metadata and MediaBrowserService intent filters, so Android Auto and car head units show and control Sonarium's own high-quality playback and metadata.
 - PonyDroidOS R / Kyocera GRATINA KYF42 support: hardware keypad navigation and key mapping, no-touchscreen manifest/automotive declarations, compact 320dp layout, outer-screen MediaSession metadata with album artist/duration/lyrics extras, and adaptive low-RAM behavior.

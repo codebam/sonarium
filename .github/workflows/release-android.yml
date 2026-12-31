@@ -360,7 +360,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/') && steps.gitcafe.outputs.enabled == 'true'
         env:
           GITCAFE_TOKEN: ${{ secrets.GITCAFE_TOKEN }}
-          GITCAFE_REPLACE_RELEASE: '0'
+          GITCAFE_REPLACE_RELEASE: '1'
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
           APK_PATH: sonarium-${{ steps.version.outputs.version }}.apk

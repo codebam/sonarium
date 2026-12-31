@@ -5,4 +5,5 @@ audio, focus, car and low-end phone release.
 - PonyDroidOS/KYF42 keypad, outer-screen metadata and low-RAM support
 - low-end/older phone device tiers, auto performance mode and memory reductions
 - faster mobile networking with pooling, keepalive, larger pipelined chunks and coalescing
-- Discord RPC host ACL fix, Monochrome fallback fix, plugin isolation, translations and desktop cleanup
+- Discord RPC host fix so presence shows in the official Discord client; separate placeholder bg/icon theme tokens
+- Monochrome fallback fix, plugin isolation, translations and desktop cleanup
