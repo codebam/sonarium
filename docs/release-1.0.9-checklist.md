@@ -59,4 +59,10 @@ merged at `bfdb09a80` after the tag. Previous release assets were not modified.
 - [x] Discord RPC host no longer waits for a nonexistent SET_ACTIVITY acknowledgement.
 - [x] S26 with official Discord 359.24: get_status available/installed and set_activity ok/connected.
 - [x] placeholder background/icon separated into theme tokens.
-- [ ] new tag workflow, published asset verification, budget and website refresh.
+- [x] re-release tag workflow run `53010015351` succeeded for all jobs
+      (build-android, verify-release, publish-gitcafe, publish-holomarket,
+      refresh-komi-store, website refresh).
+- [x] new published `sonarium-1.0.9.apk`: 93,345,126 bytes (89.02 MiB), SHA-256
+      `0e162b97d6446bd35679547b2bbfd75211f26232a26d4395a22dbdc1501106f5`,
+      manifest commit `45bdd1a68`, `sha256sum -c` OK, `check-apk.mjs` 9/9 passed.
+- [x] `scripts/apk-budget.json` updated with new 1.0.9 asset; website refreshed.
