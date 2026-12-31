@@ -1892,13 +1892,9 @@ class SonariumMediaService : MediaLibraryService() {
           .build()
       }
       if (playable.isNotEmpty()) {
-        val start = if (libraryIndex <= 0) {
-          0
-        } else {
-          SonariumAutoBrowse.startIndexFor(library.map { it.url }, autoId, library)
-            .coerceIn(0, playable.lastIndex)
-        }
-        startNativeMediaItems(playable, start, 0L)
+        // playable starts at the selected item (or the next playable one), so
+        // the window-relative start index is always zero.
+        startNativeMediaItems(playable, 0, 0L)
       }
       return
     }
@@ -1926,6 +1922,9 @@ class SonariumMediaService : MediaLibraryService() {
     suppressPlayerErrorUntil = SystemClock.elapsedRealtime() + 1_500
     suppressStateUntil = SystemClock.elapsedRealtime() + 1_200
     exo.setMediaItems(items, index, startPositionMs.coerceAtLeast(0))
+    widgetHasPrevious = exo.hasPreviousMediaItem()
+    widgetHasNext = exo.hasNextMediaItem()
+    applyNativeItemMetadata(exo, start)
     exo.prepare()
     startPlaybackWithFocus()
     refreshSnapshot()
@@ -2043,6 +2042,13 @@ class SonariumMediaService : MediaLibraryService() {
     val playing = isTransportPlaying(exo)
     val position = exo.currentPosition.coerceAtLeast(0)
     val duration = exo.duration.takeIf { it > 0 } ?: mirrorDurationMs
+    val headless = actionListener == null
+    val hasPrevious = if (headless) exo.hasPreviousMediaItem() else widgetHasPrevious
+    val hasNext = if (headless) exo.hasNextMediaItem() else widgetHasNext
+    if (headless) {
+      widgetHasPrevious = hasPrevious
+      widgetHasNext = hasNext
+    }
     val next = (base ?: NowPlaying(
       title = title,
       artist = artist,
@@ -2051,8 +2057,8 @@ class SonariumMediaService : MediaLibraryService() {
       isPlaying = playing,
       positionMs = position,
       durationMs = duration,
-      hasPrevious = widgetHasPrevious,
-      hasNext = widgetHasNext,
+      hasPrevious = hasPrevious,
+      hasNext = hasNext,
     )).copy(
       title = title,
       artist = artist,
@@ -2061,6 +2067,8 @@ class SonariumMediaService : MediaLibraryService() {
       isPlaying = playing,
       positionMs = position,
       durationMs = duration,
+      hasPrevious = hasPrevious,
+      hasNext = hasNext,
       lyricsLrc = "",
       lyricsPlain = "",
       lyricsOffsetMs = 0L,
@@ -2148,7 +2156,9 @@ class SonariumMediaService : MediaLibraryService() {
         return null
       }
       if (strictOfflineEnabled() && !isLoopbackHostname(host)) return null
-      if (host.matchesIpLiteral() && runCatching { isPrivateAddress(java.net.InetAddress.getByName(host)) }.getOrDefault(true)) {
+      if (!isLoopbackHostname(host) && host.matchesIpLiteral() &&
+        runCatching { isPrivateAddress(java.net.InetAddress.getByName(host)) }.getOrDefault(true)
+      ) {
         return null
       }
       android.net.Uri.parse(trimmed)
@@ -2765,6 +2775,7 @@ class SonariumMediaService : MediaLibraryService() {
       .setTitle(title)
       .setArtist(artist)
       .setAlbumTitle(album)
+      .setAlbumArtist(albumArtist)
       .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
       .apply {
         safeArtworkUri(artworkUrl)?.let { setArtworkUri(it) }
@@ -3052,8 +3063,6 @@ class SonariumMediaService : MediaLibraryService() {
         focusResumeDeadline = 0L
         focusIdleChecks = 0
         resumeOnFocusGain = false
-        focusHeld = false
-        focusRequested = false
         if (isNativePlaybackWanted()) {
           userPaused = true
           wantsPlayback = false
