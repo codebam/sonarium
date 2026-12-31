@@ -1,8 +1,12 @@
 # media3 as the audio owner
 
-the 1.0.0 audio gate. today the webview owns audible playback and an
-native ExoPlayer path runs behind `core.playback.nativeAudio` (opt-in,
-on by choice). this note is the migration plan and its acceptance gates.
+> historical migration note. as of 1.0.5 the native Media3/ExoPlayer path is
+> the default android playback owner (`docs/wiki/Home.md`); this note records
+> the 1.0.0 migration plan and its acceptance gates.
+
+the 1.0.0 audio gate. at that baseline the webview owned audible playback and a
+native ExoPlayer path ran behind `core.playback.nativeAudio` (opt-in,
+on by choice).
 
 ## phases
 

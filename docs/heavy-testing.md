@@ -68,4 +68,4 @@ the next fixtures belong here as they become testable:
 - malicious plugin fixture
 
 do not mark a workstream green from this script alone. the matrix in
-`../V1-TEST-MATRIX.md` is the release gate.
+`playback-test-matrix.md` is the release gate.

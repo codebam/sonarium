@@ -47,10 +47,11 @@ go through the same download and hash check.
 
 ## writing your own
 
-load a plugin from a local path instead of the store if you are
-developing. the docs for plugin surface live in the repo under
-`packages/docs/plugins/`. read nuclear's plugin docs too, the manifest
-format is the same.
+android builds are store-only: loading a plugin from a local path is
+rejected (`packages/player/src/stores/pluginStore.tsx`). publish through the
+Sonarium plugin registry to test a plugin. the docs for the plugin surface
+live in the repo under `packages/docs/plugins/`. read nuclear's plugin docs
+too, the manifest format is the same.
 
 if you write a streaming provider you are writing the interesting
 part of the app. see [[playback]] for how resolution consumes it.

@@ -10,6 +10,10 @@ baseline: `packages/player` at `1.0.0-beta.10`. line numbers were taken while
 this note was written and drift as the tree moves; the linked file is the
 durable evidence.
 
+> historical baseline note: native Media3 is the default android playback path
+> since 1.0.5, and the current manifest declares `SonariumMediaService` with
+> `exported="true"` for Android Auto/MediaLibraryService.
+
 > **default vs target.** by default the webview plays audible audio. the media
 > session owns the notification, lock screen, widget and transport surfaces, but
 > the session player has no audio source of its own: an inner `MirrorPlayer`
