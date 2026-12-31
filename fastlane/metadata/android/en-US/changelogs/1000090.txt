@@ -1,0 +1,8 @@
+audio, focus, car and low-end phone release.
+
+- audio focus/call fixes, Bluetooth remote-route effect gating and audio engine stability
+- Android Auto/car MediaLibraryService browse, metadata and transport controls
+- PonyDroidOS/KYF42 keypad, outer-screen metadata and low-RAM support
+- low-end/older phone device tiers, auto performance mode and memory reductions
+- faster mobile networking with pooling, keepalive, larger pipelined chunks and coalescing
+- Discord RPC host ACL fix, Monochrome fallback fix, plugin isolation, translations and desktop cleanup
